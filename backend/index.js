@@ -27,13 +27,17 @@ const PORT = process.env.PORT || 5000
 
 const allowedOrigins = (process.env.FRONTEND_URL || process.env.CORS_ORIGIN || 'http://localhost:3000')
   .split(',')
-  .map(s => s.trim())
+  .map(s => s.trim().replace(/\/+$/, ''))
   .filter(Boolean)
 
 const corsOptions = {
   origin: (origin, cb) => {
-    if (!origin || allowedOrigins.includes(origin)) return cb(null, true)
-    return cb(new Error('Origin not allowed by CORS'))
+    if (!origin) return cb(null, true)
+    const normalized = origin.replace(/\/+$/, '')
+    if (allowedOrigins.includes(normalized) || normalized.endsWith('.vercel.app')) {
+      return cb(null, true)
+    }
+    return cb(null, false)
   },
   credentials: true,
 }

@@ -1,4 +1,7 @@
-const API_BASE = (import.meta.env.VITE_API_URL || '/api/v1').replace(/\/$/, '')
+const rawApiUrl = (import.meta.env.VITE_API_URL || '/api/v1').trim().replace(/\/+$/, '')
+const API_BASE = rawApiUrl.startsWith('http') && !rawApiUrl.endsWith('/api/v1')
+  ? `${rawApiUrl}/api/v1`
+  : rawApiUrl
 
 let accessToken = null
 let refreshPromise = null
