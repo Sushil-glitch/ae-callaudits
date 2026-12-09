@@ -95,9 +95,9 @@ export default function Layout({ children }) {
     !cmdQuery.trim() || i.label.toLowerCase().includes(cmdQuery.toLowerCase())
   )
 
-  function handleLogout() {
-    logout()
-    navigate('/login')
+  async function handleLogout() {
+    navigate('/', { replace: true })
+    await logout()
   }
 
   return (
