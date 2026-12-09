@@ -1,0 +1,90 @@
+import { useState } from 'react'
+import { Megaphone, Send } from 'lucide-react'
+import { useAuth } from '../../context/AuthContext'
+import { useData } from '../../context/DataContext'
+import { useToast } from '../../context/ToastContext'
+
+export default function AnnouncementsView({ canPost = false }) {
+  const { user } = useAuth()
+  const { getStore, postAnnouncement } = useData()
+  const { addToast } = useToast()
+  const [title, setTitle] = useState('')
+  const [body, setBody] = useState('')
+  const [audience, setAudience] = useState('all')
+
+  const store = getStore()
+
+  function handlePost(e) {
+    e.preventDefault()
+    if (!title.trim() || !body.trim()) {
+      addToast('Please enter both an announcement title and message.', 'warning')
+      return
+    }
+    postAnnouncement(user.id, title.trim(), body.trim(), audience)
+    setTitle('')
+    setBody('')
+    addToast('Announcement published and notifications sent.', 'success')
+  }
+
+  return (
+    <div className="page">
+      <div className="page-header">
+        <div>
+          <div className="page-title"><Megaphone size={24} /> Announcements</div>
+          <div className="page-subtitle">Organization-wide updates and team notices</div>
+        </div>
+      </div>
+
+      {canPost && (
+        <div className="card" style={{ marginBottom: 24 }}>
+          <div className="card-header">
+            <div className="card-title">Publish Announcement</div>
+          </div>
+          <form onSubmit={handlePost}>
+            <div className="form-grid-2">
+              <div className="field-group">
+                <label className="field-label">Title</label>
+                <input placeholder="e.g. Q4 Audit SLA Update" value={title} onChange={e => setTitle(e.target.value)} />
+              </div>
+              <div className="field-group">
+                <label className="field-label">Audience</label>
+                <select value={audience} onChange={e => setAudience(e.target.value)}>
+                  <option value="all">All Users</option>
+                  <option value="employee">Employees Only</option>
+                  <option value="manager">Managers Only</option>
+                </select>
+              </div>
+            </div>
+            <div className="field-group">
+              <label className="field-label">Message</label>
+              <textarea placeholder="Write your announcement..." value={body} onChange={e => setBody(e.target.value)} />
+            </div>
+            <button type="submit" className="btn btn-primary">
+              <Send size={14} /> Publish Announcement
+            </button>
+          </form>
+        </div>
+      )}
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {store.announcements.length === 0 ? (
+          <div className="empty-state">No announcements posted yet.</div>
+        ) : store.announcements.map(a => {
+          const author = store.users.find(u => u.id === a.authorId)
+          return (
+            <div key={a.id} className="card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, flexWrap: 'wrap', gap: 8 }}>
+                <strong style={{ fontSize: 16 }}>{a.title}</strong>
+                <span className="badge badge-primary" style={{ textTransform: 'capitalize' }}>Audience: {a.audience}</span>
+              </div>
+              <p style={{ fontSize: 14, color: 'var(--text-secondary)', marginBottom: 10 }}>{a.body}</p>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                Posted by {author?.name || 'Admin'} &middot; {a.createdAt}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}

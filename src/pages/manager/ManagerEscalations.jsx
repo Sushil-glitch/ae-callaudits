@@ -1,0 +1,82 @@
+import { useState } from 'react'
+import { AlertTriangle, Clock, ArrowUp } from 'lucide-react'
+import { useAuth } from '../../context/AuthContext'
+import { useData } from '../../context/DataContext'
+import { useToast } from '../../context/ToastContext'
+
+export default function ManagerEscalations() {
+  const { user } = useAuth()
+  const { getStore, escalateEmployee } = useData()
+  const { addToast } = useToast()
+  const store = getStore()
+
+  const employees = store.users.filter(u => u.role === 'employee')
+  const [empId, setEmpId] = useState(employees[0]?.id || '')
+  const [reason, setReason] = useState('')
+
+  function handleCreate(e) {
+    e.preventDefault()
+    if (!empId || !reason.trim()) {
+      addToast('Select an employee and enter an escalation reason.', 'warning')
+      return
+    }
+    escalateEmployee(empId, user.name, reason.trim())
+    setReason('')
+    addToast('Escalation submitted to Super Admin.', 'warning')
+  }
+
+  return (
+    <div className="page">
+      <div className="page-header">
+        <div>
+          <div className="page-title"><AlertTriangle size={24} /> Team Escalations</div>
+          <div className="page-subtitle">Escalate repeated SLA misses or underperformance to Super Admin</div>
+        </div>
+      </div>
+
+      <div className="card" style={{ marginBottom: 24 }}>
+        <div className="card-header"><div className="card-title">Create Escalation</div></div>
+        <form onSubmit={handleCreate}>
+          <div className="form-grid-2">
+            <div className="field-group">
+              <label className="field-label">Employee</label>
+              <select value={empId} onChange={e => setEmpId(e.target.value)}>
+                {employees.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
+              </select>
+            </div>
+            <div className="field-group">
+              <label className="field-label">Reason</label>
+              <input placeholder="e.g. Missed 2 consecutive audit slots" value={reason} onChange={e => setReason(e.target.value)} />
+            </div>
+          </div>
+          <button type="submit" className="btn btn-red btn-sm"><ArrowUp size={14} /> Escalate Employee</button>
+        </form>
+      </div>
+
+      {store.escalations.length === 0 ? (
+        <div className="empty-state">No escalations recorded.</div>
+      ) : (
+        <div className="escalation-list">
+          {store.escalations.map(esc => (
+            <div key={esc.id} className={`escalation-card ${esc.status === 'Resolved' ? 'resolved' : ''}`}>
+              <div className="escalation-header">
+                <div className="escalation-left">
+                  <div className="avatar" style={{ background: esc.status === 'Resolved' ? 'var(--green)' : 'var(--red)' }}>{esc.employeeName[0]}</div>
+                  <div>
+                    <div className="escalation-name">{esc.employeeName}</div>
+                    <div className="escalation-time"><Clock size={13} /> {esc.date} at {esc.time} &middot; By {esc.escalatedBy}</div>
+                  </div>
+                </div>
+                <span className={`badge ${esc.status === 'Resolved' ? 'badge-done' : 'badge-missed'}`}>{esc.status}</span>
+              </div>
+              <div className="escalation-note">
+                <span><strong>Reason:</strong> {esc.reason}</span>
+                {esc.resolutionNote && <span><strong>Resolution:</strong> {esc.resolutionNote}</span>}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}

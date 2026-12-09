@@ -1,0 +1,174 @@
+import { useState } from 'react'
+import { Phone, CheckCircle, Target, AlertTriangle, Clock, RefreshCw, Megaphone } from 'lucide-react'
+import { useAuth } from '../context/AuthContext'
+import { useData } from '../context/DataContext'
+import { useToast } from '../context/ToastContext'
+import MetricCard from '../components/MetricCard'
+import SlotCard from '../components/SlotCard'
+import FollowUps from '../components/FollowUps'
+import Modal from '../components/Modal'
+import { formatDate, getGreeting, calcPercentage } from '../utils/helpers'
+import { getDateOffset } from '../services/mockStore'
+
+export default function EmployeeDashboard() {
+  const { user } = useAuth()
+  const { getStore, getEmpAudit, submitSlot, markMissed, addFollowup, completeFollowup, deleteFollowup } = useData()
+  const { addToast } = useToast()
+  const [missModal, setMissModal] = useState({ open: false, slotId: null })
+  const [missReason, setMissReason] = useState('')
+
+  const store = getStore()
+  const today = getDateOffset(0)
+  const empAudit = getEmpAudit(user.id, today)
+  const myFollowups = store.followups.filter(f => f.userId === user.id && f.date === today)
+  const latestAnn = store.announcements[0]
+
+  let totalCalls = 0, totalAnswered = 0, totalConverted = 0, totalUnanswered = 0, slotsCompleted = 0
+  store.config.slots.forEach(s => {
+    const sd = empAudit.slots[s.id]
+    if (sd?.status === 'submitted') {
+      slotsCompleted++
+      totalCalls += Number(sd.data.totalCalls || 0)
+      totalAnswered += Number(sd.data.answered || 0)
+      totalConverted += Number(sd.data.converted || 0)
+      totalUnanswered += Number(sd.data.unanswered || 0)
+    }
+  })
+
+  const dailyTarget = Math.round((store.config.dailyCallTarget || 160) / Math.max(store.users.filter(u => u.role === 'employee').length, 1))
+  const targetPct = Math.min(100, calcPercentage(totalCalls, dailyTarget))
+
+  function handleSubmitSlot(slotId, formData) {
+    const calls = parseInt(formData.totalCalls, 10)
+    if (!calls || calls <= 0) {
+      addToast('Please enter total calls greater than 0.', 'warning')
+      return
+    }
+    const res = submitSlot(user.id, slotId, formData, today)
+    if (res?.success === false) {
+      addToast(res.error, 'error')
+      return
+    }
+    addToast('Audit data submitted successfully.', 'success')
+  }
+
+  function handleMarkMissed(slotId) {
+    setMissModal({ open: true, slotId })
+    setMissReason('')
+  }
+
+  function handleSendMiss() {
+    if (!missReason.trim()) {
+      addToast('Please provide a reason for missing this slot.', 'warning')
+      return
+    }
+    const res = markMissed(user.id, missModal.slotId, missReason.trim(), today)
+    setMissModal({ open: false, slotId: null })
+    if (res?.success === false) {
+      addToast(res.error, 'error')
+      return
+    }
+    addToast('Missed slot reason submitted. Awaiting manager approval.', 'info')
+  }
+
+  function handleAddFollowup(contact, notes, phone) {
+    addFollowup(user.id, contact, notes, phone)
+    addToast('Follow-up added.', 'success')
+  }
+
+  function handleCompleteFollowup(id) {
+    completeFollowup(id)
+    addToast('Follow-up marked as completed.', 'success')
+  }
+
+  return (
+    <div className="page">
+      <div className="page-header">
+        <div>
+          <div className="page-title">{getGreeting()}, {user.name}!</div>
+          <div className="page-subtitle">{formatDate()} &middot; Daily Target: {dailyTarget} calls</div>
+        </div>
+      </div>
+
+      {latestAnn && (
+        <div className="card" style={{ marginBottom: 20, background: 'var(--primary-subtle)', borderColor: '#BFDBFE', display: 'flex', alignItems: 'center', gap: 12 }}>
+          <Megaphone size={18} color="var(--primary)" />
+          <div style={{ fontSize: 13.5 }}>
+            <strong>{latestAnn.title}:</strong> {latestAnn.body}
+          </div>
+        </div>
+      )}
+
+      <div className="card" style={{ marginBottom: 20 }}>
+        <div className="progress-info">
+          <span style={{ fontWeight: 700, color: 'var(--text)' }}>Daily Call Target Progress</span>
+          <span style={{ fontWeight: 800, color: 'var(--primary)' }}>{totalCalls} / {dailyTarget} calls ({targetPct}%)</span>
+        </div>
+        <div className="progress-track">
+          <div className="progress-bar" style={{ width: `${targetPct}%`, background: targetPct >= 100 ? 'var(--green)' : 'var(--primary)' }} />
+        </div>
+      </div>
+
+      <div className="metrics">
+        <MetricCard label="Total Calls" value={totalCalls} sub={`${slotsCompleted}/${store.config.slots.length} slots done`} icon={Phone} bgColor="var(--primary-subtle)" fgColor="var(--primary)" />
+        <MetricCard label="Answered" value={totalAnswered} sub={`${calcPercentage(totalAnswered, totalCalls)}% pick rate`} icon={CheckCircle} bgColor="var(--green-subtle)" fgColor="var(--green)" />
+        <MetricCard label="Converted" value={totalConverted} sub={`${calcPercentage(totalConverted, totalAnswered)}% conversion`} icon={Target} bgColor="var(--purple-subtle)" fgColor="var(--purple)" />
+        <MetricCard label="Unanswered" value={totalUnanswered} sub={`${calcPercentage(totalUnanswered, totalCalls)}% missed`} icon={AlertTriangle} bgColor="var(--red-subtle)" fgColor="var(--red)" />
+      </div>
+
+      <div className="section-head">
+        <div className="section-title">
+          <Clock size={19} /> Audit Time Slots
+        </div>
+      </div>
+
+      <div className="slots">
+        {store.config.slots.map(slot => (
+          <SlotCard
+            key={slot.id}
+            slot={slot}
+            slotData={empAudit.slots[slot.id] || { status: 'pending', data: {}, missReason: '', missApproved: null }}
+            onSubmit={handleSubmitSlot}
+            onMiss={handleMarkMissed}
+          />
+        ))}
+      </div>
+
+      <div className="section-head">
+        <div className="section-title">
+          <RefreshCw size={19} /> Today&apos;s Follow-ups
+          <span className="count-badge">{myFollowups.length}</span>
+        </div>
+      </div>
+
+      <FollowUps
+        followups={myFollowups}
+        onAdd={handleAddFollowup}
+        onComplete={handleCompleteFollowup}
+        onDelete={deleteFollowup}
+      />
+
+      <Modal
+        open={missModal.open}
+        onClose={() => setMissModal({ open: false, slotId: null })}
+        title="Report Missed Slot"
+        description="Your reason will be sent to the manager for approval."
+        footer={
+          <>
+            <button className="btn btn-outline" onClick={() => setMissModal({ open: false, slotId: null })}>Cancel</button>
+            <button className="btn btn-primary" onClick={handleSendMiss}>Submit Reason</button>
+          </>
+        }
+      >
+        <div className="field-group">
+          <span className="field-label">Reason for missing</span>
+          <textarea
+            placeholder="Describe why you could not complete this slot on time..."
+            value={missReason}
+            onChange={e => setMissReason(e.target.value)}
+          />
+        </div>
+      </Modal>
+    </div>
+  )
+}
