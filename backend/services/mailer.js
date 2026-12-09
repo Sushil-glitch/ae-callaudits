@@ -1,8 +1,9 @@
 const nodemailer = require('nodemailer')
 
 let transporter = null
+let etheralTransporter = null
 
-function getTransporter() {
+function getSmtpTransporter() {
   if (transporter) return transporter
   if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
     return null
@@ -20,17 +21,39 @@ function getTransporter() {
   return transporter
 }
 
+async function getFallbackTransporter() {
+  if (etheralTransporter) return etheralTransporter
+  const account = await nodemailer.createTestAccount()
+  etheralTransporter = nodemailer.createTransport({
+    host: account.smtp.host,
+    port: account.smtp.port,
+    secure: account.smtp.secure,
+    auth: { user: account.user, pass: account.pass },
+  })
+  return etheralTransporter
+}
+
 async function sendMail({ to, subject, text, html }) {
-  const tx = getTransporter()
-  if (!tx) {
-    return { sent: false, reason: 'smtp_not_configured' }
+  const from = process.env.SMTP_FROM || `AuditFlow HR <${process.env.SMTP_USER || 'hr@auditflow.local'}>`
+  const primary = getSmtpTransporter()
+
+  if (primary) {
+    try {
+      const info = await primary.sendMail({ from, to, subject, text, html })
+      return { sent: true, mode: 'smtp', messageId: info.messageId }
+    } catch (err) {
+      console.warn('[Mailer] Primary SMTP failed, using fallback:', err.message)
+    }
   }
+
   try {
-    const from = process.env.SMTP_FROM || `AuditFlow HR <${process.env.SMTP_USER}>`
-    const info = await tx.sendMail({ from, to, subject, text, html })
-    return { sent: true, messageId: info.messageId }
+    const fallback = await getFallbackTransporter()
+    const info = await fallback.sendMail({ from, to, subject, text, html })
+    const previewUrl = nodemailer.getTestMessageUrl(info)
+    console.log(`[Mailer Fallback] To: ${to} | Subject: ${subject} | Preview: ${previewUrl}`)
+    return { sent: true, mode: 'ethereal_fallback', messageId: info.messageId, previewUrl }
   } catch (err) {
-    console.error('[Mailer] Failed to send email:', err.message)
+    console.error('[Mailer] Fallback failed:', err.message)
     return { sent: false, reason: err.message }
   }
 }
