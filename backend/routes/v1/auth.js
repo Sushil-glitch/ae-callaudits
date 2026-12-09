@@ -257,6 +257,43 @@ router.post('/change-password', requireAuth, validate(z.object({ currentPassword
   }
 })
 
+router.get('/session', async (req, res) => {
+  try {
+    const token = req.cookies?.af_refresh
+    if (!token) return res.json({ user: null, accessToken: null })
+
+    const payload = jwt.verify(token, REFRESH_SECRET)
+    const session = await prisma.userSession.findUnique({
+      where: { id: payload.sid },
+      include: { user: { include: { role: true, teamMemberships: { select: { teamId: true } } } } },
+    })
+
+    if (!session || session.revokedAt || session.expiresAt < new Date() || session.refreshTokenHash !== hashToken(token)) {
+      return res.json({ user: null, accessToken: null })
+    }
+    if (!session.user.isActive || session.user.deletedAt) {
+      return res.json({ user: null, accessToken: null })
+    }
+
+    const accessToken = signAccessToken({ ...session.user, roleName: session.user.role.name })
+    res.json({
+      accessToken,
+      user: {
+        id: session.user.id,
+        username: session.user.username,
+        name: session.user.name,
+        email: session.user.email,
+        role: session.user.role.name,
+        avatarColor: session.user.avatarColor,
+        title: session.user.title,
+        teamIds: session.user.teamMemberships.map(m => m.teamId),
+      },
+    })
+  } catch {
+    res.json({ user: null, accessToken: null })
+  }
+})
+
 router.get('/me', requireAuth, (req, res) => {
   res.json({ user: req.user })
 })

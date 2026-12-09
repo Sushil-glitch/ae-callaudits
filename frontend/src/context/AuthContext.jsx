@@ -20,9 +20,12 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     let active = true
-    apiFetch('/auth/me')
+    apiFetch('/auth/session')
       .then(res => {
-        if (active && res?.user) setUser(normalizeUser(res.user))
+        if (active && res?.user) {
+          if (res.accessToken) setAccessToken(res.accessToken)
+          setUser(normalizeUser(res.user))
+        }
       })
       .catch(() => {
         if (active) setUser(null)
