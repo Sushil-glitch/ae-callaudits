@@ -1,14 +1,24 @@
 import { useState } from 'react'
 import { Plus, CheckCircle, Trash2 } from 'lucide-react'
+import { isValidPhone } from '../utils/helpers'
 
 export default function FollowUps({ followups, onAdd, onComplete, onDelete }) {
   const [contact, setContact] = useState('')
   const [phone, setPhone] = useState('')
   const [notes, setNotes] = useState('')
+  const [error, setError] = useState('')
 
   function handleAdd(e) {
     e.preventDefault()
-    if (!contact.trim()) return
+    if (!contact.trim()) {
+      setError('Contact name is required.')
+      return
+    }
+    if (phone.trim() && !isValidPhone(phone)) {
+      setError('Enter a valid 10–15 digit mobile number.')
+      return
+    }
+    setError('')
     onAdd(contact.trim(), notes.trim(), phone.trim())
     setContact('')
     setPhone('')
@@ -91,6 +101,7 @@ export default function FollowUps({ followups, onAdd, onComplete, onDelete }) {
           <Plus size={14} /> Add Follow-up
         </button>
       </form>
+      {error && <div className="field-error" style={{ marginTop: 8 }}>{error}</div>}
     </div>
   )
 }

@@ -3,6 +3,7 @@ import { Users, UserPlus, Ticket, Eye } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useData } from '../../context/DataContext'
 import { useToast } from '../../context/ToastContext'
+import { isValidEmail } from '../../utils/helpers'
 import Modal from '../../components/Modal'
 import Drawer from '../../components/Drawer'
 
@@ -39,28 +40,28 @@ export default function AdminUsersTeams() {
     setSelectedIds([])
   }
 
-  function handleCreateUser(e) {
+  async function handleCreateUser(e) {
     e.preventDefault()
-    if (!newUser.name.trim() || !newUser.username.trim() || !newUser.email.trim()) {
-      addToast('Name, username, and email are required.', 'warning')
+    if (!newUser.name.trim() || !newUser.username.trim() || !isValidEmail(newUser.email)) {
+      addToast('Enter a valid name, username, and email address.', 'warning')
       return
     }
-    const res = createUser(newUser, user.name)
+    const res = await createUser(newUser, user.name)
     if (res?.success) {
-      setNewUser({ name: '', username: '', email: '', role: 'employee', teamId: store.teams[0]?.id || 'team_alpha' })
+      setNewUser({ name: '', username: '', email: '', role: 'employee', teamId: store.teams[0]?.id || '' })
       addToast(`User ${res.user.name} created.`, 'success')
     } else {
       addToast(res?.error || 'Could not create user.', 'error')
     }
   }
 
-  function handleCreateInvite(e) {
+  async function handleCreateInvite(e) {
     e.preventDefault()
-    if (!inviteEmail.trim()) {
-      addToast('Enter an email for the invitation.', 'warning')
+    if (!isValidEmail(inviteEmail)) {
+      addToast('Enter a valid email address for the invitation.', 'warning')
       return
     }
-    const inv = createInvite(inviteEmail, inviteRole, inviteTeam, user.name)
+    const inv = await createInvite(inviteEmail, inviteRole, inviteTeam, user.name)
     setInviteEmail('')
     setInviteOpen(false)
     addToast(`Invitation code generated: ${inv.code}`, 'success')

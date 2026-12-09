@@ -34,7 +34,9 @@ followupsRouter.get('/', requireAuth, async (req, res) => {
 
 followupsRouter.post('/', requireAuth, validate(z.object({
   contact: z.string().min(1).max(120),
-  phone: z.string().max(30).optional(),
+  phone: z.string().max(30).refine(v => !v || (/^[+]?[\d\s()-]+$/.test(v) && v.replace(/\D/g, '').length >= 10), {
+    message: 'Invalid mobile number format',
+  }).optional(),
   notes: z.string().max(500).optional(),
   followupDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 })), async (req, res) => {
