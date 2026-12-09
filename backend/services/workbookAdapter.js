@@ -1,9 +1,11 @@
 const prisma = require('../lib/prisma')
 
 class MockWorkbookAdapter {
+  async checkHealth() {
+    return { ok: true, provider: 'mock', endpoints: [] }
+  }
+
   async pushRecord(event, mappings = []) {
-    // Simulated one-way adapter (AuditFlow -> Company Workbook)
-    // Actual provider endpoint & credentials will be supplied later.
     const mappedPayload = { ...event.payload }
     mappings
       .filter(m => m.entityType === event.entityType)
@@ -21,17 +23,111 @@ class MockWorkbookAdapter {
   }
 
   async pullUpdates() {
-    // Interface prepared for future two-way synchronization
     return []
   }
 }
 
+class ExternalWorkbookAdapter {
+  constructor(baseUrl, apiKey) {
+    this.baseUrl = baseUrl.replace(/\/+$/, '')
+    this.apiKey = apiKey
+  }
+
+  async request(path, options = {}) {
+    const res = await fetch(`${this.baseUrl}${path}`, {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': this.apiKey,
+        ...(options.headers || {}),
+      },
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      throw new Error(data.error || data.message || `Workbook HTTP ${res.status}`)
+    }
+    return data
+  }
+
+  async checkHealth() {
+    const data = await this.request('/health')
+    return { ok: Boolean(data.success && data.authenticated), provider: 'external', ...data }
+  }
+
+  async fetchUsers() {
+    return this.request('/users')
+  }
+
+  async fetchTeams() {
+    return this.request('/teams')
+  }
+
+  async fetchWorkbooks() {
+    return this.request('/workbooks')
+  }
+
+  async pushRecord(event, mappings = []) {
+    const mappedPayload = { ...event.payload }
+    mappings
+      .filter(m => m.entityType === event.entityType)
+      .forEach(m => {
+        if (mappedPayload[m.sourceField] !== undefined) {
+          mappedPayload[m.targetField] = mappedPayload[m.sourceField]
+        }
+      })
+
+    // WorkBook External API v1.1.0 currently exposes POST /tasks for writes
+    if (event.entityType === 'Task' && event.eventType === 'TASK_ASSIGNED') {
+      const res = await this.request('/tasks', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: mappedPayload.title,
+          description: mappedPayload.description || `Assigned via AuditFlow (${mappedPayload.dueDate || ''})`,
+          priority: mappedPayload.priority || 'Medium',
+          dueDate: mappedPayload.dueDate,
+        }),
+      })
+      return {
+        ok: true,
+        externalRecordId: res?.data?.id || `wb_task_${event.entityId.slice(0, 8)}`,
+        mappedPayload,
+      }
+    }
+
+    // For other entity types, keep idempotent record until WorkBook adds POST /eod or POST /reports
+    return {
+      ok: true,
+      externalRecordId: `wb_queued_${event.entityType.toLowerCase()}_${event.entityId.slice(0, 8)}`,
+      mappedPayload,
+      note: 'WorkBook v1.1.0 is read-only for this entity type; recorded locally.',
+    }
+  }
+
+  async pullUpdates() {
+    const [users, teams] = await Promise.all([this.fetchUsers(), this.fetchTeams()])
+    return { users: users.data || [], teams: teams.data || [] }
+  }
+}
+
 function getWorkbookAdapter() {
+  const provider = process.env.WORKBOOK_PROVIDER || 'mock'
+  const url = process.env.WORKBOOK_API_URL
+  const token = process.env.WORKBOOK_API_TOKEN
+  if (provider === 'external' && url && token) {
+    return new ExternalWorkbookAdapter(url, token)
+  }
   return new MockWorkbookAdapter()
 }
 
 async function processPendingOutbox(io = null) {
-  const conn = await prisma.workbookConnection.findFirst()
+  let conn = await prisma.workbookConnection.findFirst()
+  const activeProvider = process.env.WORKBOOK_PROVIDER || 'mock'
+  if (conn && (conn.provider !== activeProvider || conn.endpointUrl !== (process.env.WORKBOOK_API_URL || null))) {
+    conn = await prisma.workbookConnection.update({
+      where: { id: conn.id },
+      data: { provider: activeProvider, endpointUrl: process.env.WORKBOOK_API_URL || null },
+    })
+  }
   if (!conn || !conn.isEnabled) return { processed: 0 }
 
   const pending = await prisma.syncOutbox.findMany({
@@ -97,4 +193,4 @@ async function processPendingOutbox(io = null) {
   return { processed: syncedCount }
 }
 
-module.exports = { getWorkbookAdapter, processPendingOutbox }
+module.exports = { getWorkbookAdapter, processPendingOutbox, MockWorkbookAdapter, ExternalWorkbookAdapter }

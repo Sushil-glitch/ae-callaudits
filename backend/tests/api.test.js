@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const { app } = require('../index')
 const prisma = require('../lib/prisma')
 const { evaluateSlotWindow, sanitizeSpreadsheetCell } = require('../utils/time')
-const { getWorkbookAdapter } = require('../services/workbookAdapter')
+const { MockWorkbookAdapter } = require('../services/workbookAdapter')
 
 let server
 let baseUrl
@@ -77,7 +77,7 @@ test('IST slot window evaluator handles future, past, and open windows', () => {
 })
 
 test('MockWorkbookAdapter pushes record with stable external ID', async () => {
-  const adapter = getWorkbookAdapter()
+  const adapter = new MockWorkbookAdapter()
   const res = await adapter.pushRecord(
     { entityType: 'AuditSubmission', entityId: '12345678-abcd-efgh', payload: { totalCalls: 40 } },
     [{ entityType: 'AuditSubmission', sourceField: 'totalCalls', targetField: 'calls_count' }]

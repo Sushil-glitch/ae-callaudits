@@ -6,7 +6,7 @@ const { getSignedUrl } = require('@aws-sdk/s3-request-presigner')
 const prisma = require('../../lib/prisma')
 const { validate } = require('../../middleware/validate')
 const { requireAuth, requireRole } = require('../../middleware/auth')
-const { processPendingOutbox } = require('../../services/workbookAdapter')
+const { getWorkbookAdapter, processPendingOutbox } = require('../../services/workbookAdapter')
 const { runAutomationTick } = require('../../services/automationEngine')
 
 const filesRouter = express.Router()
@@ -125,6 +125,16 @@ workbookRouter.get('/', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER'), asyn
     prisma.syncLog.findMany({ orderBy: { createdAt: 'desc' }, take: 25 }),
   ])
   res.json({ connection, mappings, outbox, logs })
+})
+
+workbookRouter.get('/health', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER'), async (_req, res) => {
+  try {
+    const adapter = getWorkbookAdapter()
+    const health = await adapter.checkHealth()
+    res.json(health)
+  } catch (err) {
+    res.status(502).json({ ok: false, error: err.message })
+  }
 })
 
 workbookRouter.post('/resync', requireAuth, requireRole('SUPER_ADMIN'), async (req, res) => {
