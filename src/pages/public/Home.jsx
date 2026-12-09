@@ -1,9 +1,14 @@
 import { Link, useNavigate } from 'react-router-dom'
-import { Phone, Shield, Users, BarChart3, CheckCircle, ArrowRight, Clock, Lock } from 'lucide-react'
+import {
+  Phone, Shield, Users, BarChart3, CheckCircle, ArrowRight,
+  Clock, Lock, Sun, Moon, Sparkles, Layers
+} from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
+import { useTheme } from '../../context/ThemeContext'
 
 export default function Home() {
   const { user } = useAuth()
+  const { isDark, toggleTheme } = useTheme()
   const navigate = useNavigate()
 
   const dashboardPath = user
@@ -15,24 +20,32 @@ export default function Home() {
       <header className="pub-nav">
         <div className="pub-nav-inner">
           <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: 10, fontWeight: 800, fontSize: 18 }}>
-            <div className="brand-mark"><Phone size={18} /></div>
+            <div className="brand-mark"><Phone size={18} strokeWidth={1.7} /></div>
             <span>AuditFlow</span>
           </Link>
 
-          <div className="pub-links">
+          <nav className="pub-links" aria-label="Homepage sections">
             <a href="#features" className="pub-link">Features</a>
-            <a href="#roles" className="pub-link">Roles</a>
+            <a href="#how-it-works" className="pub-link">How It Works</a>
             <Link to="/register" className="pub-link">Invite Sign Up</Link>
-          </div>
+          </nav>
 
-          <div style={{ display: 'flex', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={toggleTheme}
+              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            >
+              {isDark ? <Sun size={16} /> : <Moon size={16} />}
+            </button>
             {user ? (
               <button className="btn btn-primary btn-sm" onClick={() => navigate(dashboardPath)}>
-                Go to Dashboard <ArrowRight size={15} />
+                Dashboard <ArrowRight size={15} />
               </button>
             ) : (
               <>
-                <Link to="/register" className="btn btn-outline btn-sm">Sign Up</Link>
+                <Link to="/register" className="btn btn-outline btn-sm hide-xs">Sign Up</Link>
                 <Link to="/login" className="btn btn-primary btn-sm">Sign In</Link>
               </>
             )}
@@ -40,96 +53,160 @@ export default function Home() {
         </div>
       </header>
 
-      <section className="hero">
-        <div>
-          <div className="hero-badge">
-            <Shield size={14} /> Enterprise Call Audit Platform (Simulated Demo)
+      <div className="hero-mesh">
+        <section className="hero">
+          <div>
+            <div className="badge badge-primary" style={{ marginBottom: 16 }}>
+              <Sparkles size={13} /> Enterprise Call Audit Platform (Simulated Demo)
+            </div>
+            <h1>
+              Audit Every Call Slot.{' '}
+              <span className="gradient-text">Improve Performance</span>
+            </h1>
+            <p style={{ fontSize: 16.5, color: 'var(--text-secondary)', marginBottom: 26, maxWidth: 540 }}>
+              A calm, data-forward workspace for daily call audits, missed-slot approvals,
+              client follow-ups, and executive escalations—backed by strict role-based access.
+            </p>
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+              <Link to={user ? dashboardPath : '/login'} className="btn btn-primary">
+                {user ? 'Open My Dashboard' : 'Sign In to Workspace'} <ArrowRight size={16} />
+              </Link>
+              <Link to="/register" className="btn btn-outline">
+                Register with Invite Code
+              </Link>
+            </div>
+            <div style={{ marginTop: 18, fontSize: 12.5, color: 'var(--text-muted)' }}>
+              Client-side simulated authentication &amp; localStorage persistence for evaluation.
+            </div>
           </div>
-          <h1>Daily Call Audits, Approvals &amp; Team KPIs in One Place.</h1>
-          <p>
-            AuditFlow streamlines time-slot call reporting, client follow-ups, manager approvals,
-            and executive escalations with strict role-based access control.
-          </p>
-          <div className="hero-cta">
-            <Link to={user ? dashboardPath : '/login'} className="btn btn-primary">
-              {user ? 'Open My Dashboard' : 'Sign In to Workspace'} <ArrowRight size={16} />
-            </Link>
-            <Link to="/register" className="btn btn-outline">
-              Register with Invite Code
-            </Link>
-          </div>
-          <div style={{ marginTop: 18, fontSize: 12.5, color: 'var(--text-muted)' }}>
-            Note: Authentication, invitations, and automation rules are simulated client-side with localStorage persistence.
-          </div>
-        </div>
 
-        <div className="card" style={{ padding: 24, boxShadow: 'var(--shadow-md)' }}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--primary)', marginBottom: 14 }}>
-            LIVE WORKFLOW SNAPSHOT
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {[
-              { icon: Clock, color: '#2563EB', bg: '#EFF6FF', title: '4 Daily Audit Slots', desc: '11:00 AM, 2:00 PM, 4:45 PM & 7:30 PM structured KPIs' },
-              { icon: CheckCircle, color: '#16A34A', bg: '#F0FDF4', title: 'Manager Review & Approvals', desc: 'Approve/reject missed slot reasons & audit corrections' },
-              { icon: Lock, color: '#0891B2', bg: '#ECFEFF', title: 'Super Admin Governance', desc: 'Org-wide analytics, CSV exports, escalations & KPI rules' },
-            ].map((item, idx) => (
-              <div key={idx} style={{ display: 'flex', gap: 12, alignItems: 'flex-start', padding: 12, borderRadius: 10, background: 'var(--bg)' }}>
-                <div className="metric-icon" style={{ background: item.bg, color: item.color, width: 38, height: 38 }}>
-                  <item.icon size={18} />
-                </div>
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: 14 }}>{item.title}</div>
-                  <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>{item.desc}</div>
-                </div>
+          <div className="hero-mockup">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--primary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                Live Audit Snapshot
               </div>
-            ))}
+              <span className="badge badge-done">94% On-Time SLA</span>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 14 }}>
+              <div style={{ padding: 12, borderRadius: 10, background: 'var(--surface-subtle)' }}>
+                <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>DAILY CALLS</div>
+                <div className="tabular" style={{ fontSize: 24, fontWeight: 800, marginTop: 2 }}>135</div>
+              </div>
+              <div style={{ padding: 12, borderRadius: 10, background: 'var(--surface-subtle)' }}>
+                <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>PICK RATE</div>
+                <div className="tabular" style={{ fontSize: 24, fontWeight: 800, color: 'var(--success)', marginTop: 2 }}>74%</div>
+              </div>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {[
+                { icon: Clock, color: '#2563EB', bg: 'var(--primary-subtle)', title: '4 Daily Audit Slots', desc: '11:00 AM, 2:00 PM, 4:45 PM & 7:30 PM' },
+                { icon: CheckCircle, color: '#16A34A', bg: 'var(--success-bg)', title: 'Manager Approvals & SLAs', desc: 'Approve missed reasons & corrections' },
+                { icon: Lock, color: '#0284C7', bg: 'var(--info-bg)', title: 'Super Admin Governance', desc: 'KPI targets, CSV exports & escalations' },
+              ].map((item, idx) => (
+                <div key={idx} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: 10, borderRadius: 10, border: '1px solid var(--border-light)' }}>
+                  <div className="metric-icon" style={{ background: item.bg, color: item.color, width: 36, height: 36 }}>
+                    <item.icon size={17} />
+                  </div>
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: 13.5 }}>{item.title}</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{item.desc}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      </div>
+
+      {/* Trust Strip */}
+      <div style={{ borderTop: '1px solid var(--border)', borderBottom: '1px solid var(--border)', background: 'var(--surface)', padding: '18px 24px' }}>
+        <div style={{ maxWidth: 1240, margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16 }}>
+          <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+            Designed for High-Velocity Audit Teams
+          </span>
+          <div style={{ display: 'flex', gap: 28, flexWrap: 'wrap', fontSize: 13.5, fontWeight: 700, color: 'var(--text-secondary)' }}>
+            <span>Alpha Sales Ops</span>
+            <span>Enterprise Support</span>
+            <span>RevOps QA</span>
+            <span>Compliance Desk</span>
           </div>
         </div>
-      </section>
+      </div>
 
       <section id="features" className="pub-section">
         <div style={{ marginBottom: 24 }}>
-          <h2 style={{ fontSize: 26, fontWeight: 800 }}>Built for Audit Accountability</h2>
-          <p style={{ color: 'var(--text-secondary)', fontSize: 15 }}>Connected workflows across every level of your organization.</p>
+          <h2 style={{ fontSize: 28, fontWeight: 800 }}>Built for Audit Accountability</h2>
+          <p style={{ color: 'var(--text-secondary)', fontSize: 15, marginTop: 4 }}>Connected workflows across Employees, Managers, and Super Admins.</p>
         </div>
         <div className="pub-grid-3">
           <div className="pub-feature-card">
-            <BarChart3 size={22} color="#2563EB" />
-            <h3 style={{ fontSize: 17, fontWeight: 700, marginTop: 12, marginBottom: 6 }}>Real-Time KPI Tracking</h3>
+            <div className="metric-icon" style={{ background: 'var(--primary-subtle)', color: 'var(--primary)', marginBottom: 14 }}>
+              <BarChart3 size={20} />
+            </div>
+            <h3 style={{ fontSize: 17, fontWeight: 700, marginBottom: 6 }}>Real-Time KPI Tracking</h3>
             <p style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>
-              Track total calls, pick rates, conversions, ignored calls, and sales points across daily slots and historical dates.
+              Monitor total calls, pick rates, conversions, and sales points across daily slots and historical trends.
             </p>
           </div>
           <div className="pub-feature-card">
-            <Users size={22} color="#7C3AED" />
-            <h3 style={{ fontSize: 17, fontWeight: 700, marginTop: 12, marginBottom: 6 }}>Follow-ups &amp; Task Routing</h3>
+            <div className="metric-icon" style={{ background: 'var(--purple-subtle)', color: 'var(--purple)', marginBottom: 14 }}>
+              <Users size={20} />
+            </div>
+            <h3 style={{ fontSize: 17, fontWeight: 700, marginBottom: 6 }}>Follow-ups &amp; Task Routing</h3>
             <p style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>
-              Employees manage client callbacks while managers assign priority tasks and monitor completion in real time.
+              Employees log client callbacks while managers assign priority tasks and review completion.
             </p>
           </div>
           <div className="pub-feature-card">
-            <Shield size={22} color="#0891B2" />
-            <h3 style={{ fontSize: 17, fontWeight: 700, marginTop: 12, marginBottom: 6 }}>Escalations &amp; Audit Logs</h3>
+            <div className="metric-icon" style={{ background: 'var(--info-bg)', color: 'var(--info)', marginBottom: 14 }}>
+              <Shield size={20} />
+            </div>
+            <h3 style={{ fontSize: 17, fontWeight: 700, marginBottom: 6 }}>Escalations &amp; Governance</h3>
             <p style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>
-              Flag underperformance, resolve escalations with audit trails, and export compliance reports to CSV.
+              Flag missed SLAs, resolve escalations with audit trails, configure KPIs, and export CSV reports.
             </p>
           </div>
         </div>
       </section>
 
-      <section id="roles" className="pub-section" style={{ paddingTop: 12, paddingBottom: 64 }}>
-        <div className="card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 20 }}>
+      <section id="how-it-works" className="pub-section" style={{ paddingTop: 12 }}>
+        <div style={{ marginBottom: 22 }}>
+          <h2 style={{ fontSize: 26, fontWeight: 800 }}>How It Works</h2>
+        </div>
+        <div className="pub-grid-3">
+          {[
+            { step: '01', title: 'Submit Daily Slots', desc: 'Auditors log calls, answered, conversions, and sales points across 4 structured time slots.' },
+            { step: '02', title: 'Manager Review', desc: 'Managers approve missed reasons, verify correction requests, and assign follow-up tasks.' },
+            { step: '03', title: 'Executive Insights', desc: 'Super Admins track org-wide KPIs, resolve escalations, and export audit-ready reports.' },
+          ].map(s => (
+            <div key={s.step} className="card">
+              <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--primary)', marginBottom: 8 }}>STEP {s.step}</div>
+              <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 6 }}>{s.title}</div>
+              <div style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>{s.desc}</div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="pub-section" style={{ paddingTop: 12, paddingBottom: 56 }}>
+        <div className="card" style={{ background: 'var(--brand-gradient)', color: '#fff', border: 'none', padding: 32, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 20 }}>
           <div>
-            <h3 style={{ fontSize: 20, fontWeight: 800 }}>Ready to explore AuditFlow?</h3>
-            <p style={{ fontSize: 14, color: 'var(--text-secondary)', marginTop: 4 }}>
+            <h3 style={{ fontSize: 22, fontWeight: 800 }}>Ready to explore AuditFlow?</h3>
+            <p style={{ fontSize: 14, opacity: 0.9, marginTop: 4 }}>
               Sign in with one-click demo credentials for Employee, Manager, or Super Admin.
             </p>
           </div>
-          <Link to="/login" className="btn btn-primary">
+          <Link to="/login" className="btn" style={{ background: '#fff', color: '#1E40AF' }}>
             Launch Demo Login <ArrowRight size={15} />
           </Link>
         </div>
       </section>
+
+      <footer style={{ borderTop: '1px solid var(--border)', padding: '24px', textAlign: 'center', fontSize: 12.5, color: 'var(--text-muted)' }}>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+          <Layers size={14} /> AuditFlow Enterprise UI &middot; Simulated Client-Side Demo
+        </div>
+      </footer>
     </div>
   )
 }

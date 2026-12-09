@@ -12,7 +12,7 @@ export default function ToastContainer() {
   const { toasts, removeToast } = useToast()
 
   return (
-    <div className="toast-rack">
+    <div className="toast-rack" aria-live="polite" aria-atomic="true">
       {toasts.map(t => {
         const Icon = icons[t.type] || Info
         return (

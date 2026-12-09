@@ -1,21 +1,22 @@
 import { Link } from 'react-router-dom'
-import { Users, BarChart3, CheckSquare, ArrowRight } from 'lucide-react'
+import { Users, BarChart3, CheckSquare, ArrowRight, Trophy, Clock, XCircle } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useData } from '../context/DataContext'
 import { useToast } from '../context/ToastContext'
 import MetricCard from '../components/MetricCard'
 import EmployeeCard from '../components/EmployeeCard'
 import PerformanceChart from '../components/PerformanceChart'
-import { formatDate } from '../utils/helpers'
+import { formatDate, calcPercentage } from '../utils/helpers'
 
 export default function ManagerDashboard() {
   const { user } = useAuth()
-  const { getStore, getTeamSummary, getPendingApprovals, escalateEmployee, triggerAlert } = useData()
+  const { getStore, getTeamSummary, getPendingApprovals, approveMiss, escalateEmployee, triggerAlert } = useData()
   const { addToast } = useToast()
 
   const store = getStore()
   const summary = getTeamSummary()
   const approvals = getPendingApprovals()
+  const leaderboard = [...summary].sort((a, b) => b.calls - a.calls)
 
   let teamCalls = 0, teamAnswered = 0, teamConverted = 0, teamSlots = 0, teamMissed = 0
   summary.forEach(s => {
@@ -36,34 +37,89 @@ export default function ManagerDashboard() {
     addToast(`Alert notification sent to ${name}.`, 'info')
   }
 
+  function handleApproval(a, approved) {
+    approveMiss(a.userId, a.slotId, approved, a.date, user.name)
+    addToast(`${approved ? 'Approved' : 'Rejected'} missed slot for ${a.empName}.`, approved ? 'success' : 'info')
+  }
+
   return (
     <div className="page">
       <div className="page-header">
         <div>
           <div className="page-title">Manager Team Overview</div>
-          <div className="page-subtitle">{formatDate()} &middot; Daily Org Target: {store.config.dailyCallTarget} calls</div>
+          <div className="page-subtitle">{formatDate()} &middot; Daily Org Target: <strong className="tabular">{store.config.dailyCallTarget}</strong> calls</div>
         </div>
-        {approvals.length > 0 && (
-          <Link to="/manager/approvals" className="btn btn-warning btn-sm">
-            <CheckSquare size={15} /> {approvals.length} Pending Approvals <ArrowRight size={14} />
-          </Link>
-        )}
+        <Link to="/manager/analytics" className="btn btn-outline btn-sm">
+          Team Reports <ArrowRight size={14} />
+        </Link>
       </div>
 
       <div className="metrics">
-        <MetricCard label="Team Calls" value={teamCalls} sub={`${summary.length} active auditors`} icon={Users} bgColor="var(--primary-subtle)" fgColor="var(--primary)" />
-        <MetricCard label="Answered" value={teamAnswered} sub={`${teamCalls ? Math.round((teamAnswered / teamCalls) * 100) : 0}% pick rate`} icon={CheckSquare} bgColor="var(--green-subtle)" fgColor="var(--green)" />
-        <MetricCard label="Converted" value={teamConverted} sub={`${teamAnswered ? Math.round((teamConverted / teamAnswered) * 100) : 0}% conversion`} icon={BarChart3} bgColor="var(--purple-subtle)" fgColor="var(--purple)" />
-        <MetricCard label="Slots Done" value={teamSlots} sub={`${teamMissed} missed today`} icon={CheckSquare} bgColor="var(--green-subtle)" fgColor="var(--green)" />
+        <MetricCard label="Team Calls" value={teamCalls} delta="+11%" sub={`${summary.length} active auditors`} icon={Users} bgColor="var(--primary-subtle)" fgColor="var(--primary)" sparkline={[90, 105, 98, 118, 124, 130, teamCalls || 135]} />
+        <MetricCard label="Answered" value={teamAnswered} delta="+5%" sub={`${calcPercentage(teamAnswered, teamCalls)}% pick rate`} icon={CheckSquare} bgColor="var(--success-bg)" fgColor="var(--success)" sparkline={[62, 70, 68, 82, 88, 94, teamAnswered || 100]} />
+        <MetricCard label="Converted" value={teamConverted} delta="+7%" sub={`${calcPercentage(teamConverted, teamAnswered)}% conversion`} icon={BarChart3} bgColor="var(--purple-subtle)" fgColor="var(--purple)" sparkline={[20, 24, 22, 29, 31, 34, teamConverted || 36]} />
+        <MetricCard label="Slots Done" value={teamSlots} sub={`${teamMissed} missed today`} icon={CheckSquare} bgColor="var(--info-bg)" fgColor="var(--info)" sparkline={[4, 6, 5, 7, 6, 7, teamSlots || 3]} />
       </div>
 
-      <div className="section-head">
-        <div className="section-title"><BarChart3 size={19} /> Performance Comparison</div>
+      <div className="form-grid-2" style={{ marginBottom: 24 }}>
+        <div className="card">
+          <div className="card-header">
+            <div className="card-title"><Trophy size={17} color="var(--warning)" /> Team Leaderboard</div>
+            <span className="badge badge-info">Today</span>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {leaderboard.map((emp, idx) => (
+              <div key={emp.userId} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', borderRadius: 10, background: 'var(--surface-subtle)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span className="tabular" style={{ fontWeight: 800, fontSize: 13, color: 'var(--text-muted)', width: 18 }}>#{idx + 1}</span>
+                  <div className="avatar-sm" style={{ background: emp.avatarColor }}>{emp.name[0]}</div>
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: 13.5 }}>{emp.name}</div>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>{emp.done}/{emp.totalSlots} slots &middot; {calcPercentage(emp.converted, emp.answered)}% conv</div>
+                  </div>
+                </div>
+                <div style={{ textAlign: 'right' }}>
+                  <div className="tabular" style={{ fontWeight: 800, fontSize: 15 }}>{emp.calls} calls</div>
+                  <div className="tabular" style={{ fontSize: 11.5, color: 'var(--success)', fontWeight: 600 }}>{emp.sales} sales pts</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="card">
+          <div className="card-header">
+            <div className="card-title"><CheckSquare size={17} /> Pending Approvals ({approvals.length})</div>
+            <Link to="/manager/approvals" className="btn btn-ghost btn-xs">View All</Link>
+          </div>
+          {approvals.length === 0 ? (
+            <div className="empty-state" style={{ padding: 24 }}>No pending approvals. All caught up!</div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {approvals.slice(0, 3).map((a, i) => (
+                <div key={i} style={{ padding: 12, borderRadius: 10, border: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                      <strong style={{ fontSize: 13.5 }}>{a.empName}</strong>
+                      <span className="badge badge-warning"><Clock size={11} /> SLA Overdue</span>
+                    </div>
+                    <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{a.slotLabel}: &ldquo;{a.reason}&rdquo;</div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button className="btn btn-green btn-xs" onClick={() => handleApproval(a, true)}>Approve</button>
+                    <button className="btn btn-red btn-xs" onClick={() => handleApproval(a, false)}><XCircle size={12} /> Reject</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
+
       <PerformanceChart summaries={summary} />
 
       <div className="section-head">
-        <div className="section-title"><Users size={19} /> Team Cards</div>
+        <div className="section-title"><Users size={18} /> Team Cards</div>
       </div>
       <div className="team-cards">
         {summary.map(s => (

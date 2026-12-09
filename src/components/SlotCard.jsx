@@ -1,87 +1,133 @@
-import { useState } from 'react'
-import { Clock, Send, AlertTriangle, CheckCircle, XCircle, Hourglass } from 'lucide-react'
-import ENV from '../config/env'
+import { useState, useEffect } from 'react'
+import { Clock, Send, AlertTriangle, CheckCircle, XCircle } from 'lucide-react'
 
-export default function SlotCard({ slot, slotData, onSubmit, onMiss }) {
-  const [form, setForm] = useState({
-    totalCalls: '', answered: '', converted: '',
-    unanswered: '', ignored: '', salesPoints: ''
+export default function SlotCard({ slot, slotData, onSubmit, onMiss, isNextUp = false }) {
+  const draftKey = `af_draft_${slot.id}`
+  const [form, setForm] = useState(() => {
+    try {
+      const saved = localStorage.getItem(draftKey)
+      if (saved) return JSON.parse(saved)
+    } catch {
+      // ignore
+    }
+    return { totalCalls: '', answered: '', converted: '', unanswered: '', ignored: '', salesPoints: '' }
   })
+  const [draftSaved, setDraftSaved] = useState(false)
 
   const isPending = slotData.status === 'pending'
   const isDone = slotData.status === 'submitted'
   const isMiss = slotData.status === 'missed'
+
+  useEffect(() => {
+    if (!isPending) return
+    const hasVal = Object.values(form).some(v => v !== '')
+    if (!hasVal) return
+    try {
+      localStorage.setItem(draftKey, JSON.stringify(form))
+      setDraftSaved(true)
+    } catch {
+      // ignore
+    }
+  }, [form, isPending, draftKey])
+
+  const totalNum = Number(form.totalCalls || 0)
+  const ansNum = Number(form.answered || 0)
+  const convNum = Number(form.converted || 0)
+  const ansInvalid = totalNum > 0 && ansNum > totalNum
+  const convInvalid = ansNum > 0 && convNum > ansNum
 
   function handleChange(field, val) {
     setForm(prev => ({ ...prev, [field]: val }))
   }
 
   function handleSubmit() {
+    if (ansInvalid || convInvalid) return
+    localStorage.removeItem(draftKey)
+    setDraftSaved(false)
     onSubmit(slot.id, form)
   }
 
   return (
-    <div className="slot">
+    <div className={`slot ${isNextUp && isPending ? 'next-up' : ''}`}>
       <div className="slot-head">
         <span className="slot-time">
-          <Clock size={16} style={{ color: 'var(--ink-muted)' }} />
-          {slot.label}
+          <Clock size={16} style={{ color: 'var(--text-muted)' }} />
+          <span>{slot.label}</span>
+          {slot.deadline && <span style={{ fontSize: 11.5, color: 'var(--text-muted)', fontWeight: 500 }}>by {slot.deadline}</span>}
         </span>
-        {isPending && <span className="badge badge-pending">Pending</span>}
-        {isDone && <span className="badge badge-done">Submitted</span>}
-        {isMiss && <span className="badge badge-missed">Missed</span>}
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          {isNextUp && isPending && <span className="badge badge-primary">Next Up</span>}
+          {isPending && <span className="badge badge-pending">Pending</span>}
+          {isDone && <span className="badge badge-done">Submitted</span>}
+          {isMiss && <span className="badge badge-missed">Missed</span>}
+        </div>
       </div>
 
       <div className="slot-body">
         {isPending && (
-          <div className="slot-form">
-            {[
-              { key: 'totalCalls', label: 'Total Calls' },
-              { key: 'answered', label: 'Answered' },
-              { key: 'converted', label: 'Converted' },
-              { key: 'unanswered', label: 'Unanswered' },
-              { key: 'ignored', label: 'Ignored' },
-              { key: 'salesPoints', label: 'Sales Points' }
-            ].map(f => (
-              <div className="field-group" key={f.key}>
-                <span className="field-label">{f.label}</span>
-                <input
-                  type="number"
-                  min="0"
-                  placeholder="0"
-                  value={form[f.key]}
-                  onChange={e => handleChange(f.key, e.target.value)}
-                />
+          <>
+            <div className="slot-form">
+              {[
+                { key: 'totalCalls', label: 'Total Calls' },
+                { key: 'answered', label: 'Answered' },
+                { key: 'converted', label: 'Converted' },
+                { key: 'unanswered', label: 'Unanswered' },
+                { key: 'ignored', label: 'Ignored' },
+                { key: 'salesPoints', label: 'Sales Points' }
+              ].map(f => (
+                <div className="field-group" key={f.key}>
+                  <span className="field-label">{f.label}</span>
+                  <input
+                    type="number"
+                    min="0"
+                    placeholder="0"
+                    value={form[f.key]}
+                    onChange={e => handleChange(f.key, e.target.value)}
+                  />
+                </div>
+              ))}
+            </div>
+
+            {(ansInvalid || convInvalid) && (
+              <div className="field-error" style={{ marginTop: 10 }}>
+                {ansInvalid ? 'Answered calls cannot exceed Total Calls.' : 'Converted cannot exceed Answered calls.'}
               </div>
-            ))}
-          </div>
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 10, fontSize: 11.5, color: 'var(--text-muted)' }}>
+              <span>Live sum: <strong className="tabular">{totalNum}</strong> calls</span>
+              {draftSaved && <span style={{ color: 'var(--success)', fontWeight: 600 }}>Draft autosaved</span>}
+            </div>
+          </>
         )}
 
         {isDone && (
-          <div className="slot-data">
-            <div className="slot-datum">
-              <div className="datum-val" style={{ color: 'var(--ink)' }}>{slotData.data.totalCalls || 0}</div>
-              <div className="datum-label">Calls</div>
-            </div>
-            <div className="slot-datum">
-              <div className="datum-val" style={{ color: 'var(--green)' }}>{slotData.data.answered || 0}</div>
-              <div className="datum-label">Answered</div>
-            </div>
-            <div className="slot-datum">
-              <div className="datum-val" style={{ color: '#2563eb' }}>{slotData.data.converted || 0}</div>
-              <div className="datum-label">Converted</div>
-            </div>
-            <div className="slot-datum">
-              <div className="datum-val" style={{ color: 'var(--red)' }}>{slotData.data.unanswered || 0}</div>
-              <div className="datum-label">Unanswered</div>
-            </div>
-            <div className="slot-datum">
-              <div className="datum-val" style={{ color: 'var(--amber)' }}>{slotData.data.ignored || 0}</div>
-              <div className="datum-label">Ignored</div>
-            </div>
-            <div className="slot-datum">
-              <div className="datum-val" style={{ color: 'var(--purple)' }}>{slotData.data.salesPoints || 0}</div>
-              <div className="datum-label">Sales Pts</div>
+          <div style={{ animation: 'popIn 0.25s ease-out' }}>
+            <div className="slot-data">
+              <div className="slot-datum">
+                <div className="datum-val" style={{ color: 'var(--text)' }}>{slotData.data.totalCalls || 0}</div>
+                <div className="datum-label">Calls</div>
+              </div>
+              <div className="slot-datum">
+                <div className="datum-val" style={{ color: 'var(--success)' }}>{slotData.data.answered || 0}</div>
+                <div className="datum-label">Answered</div>
+              </div>
+              <div className="slot-datum">
+                <div className="datum-val" style={{ color: 'var(--primary)' }}>{slotData.data.converted || 0}</div>
+                <div className="datum-label">Converted</div>
+              </div>
+              <div className="slot-datum">
+                <div className="datum-val" style={{ color: 'var(--error)' }}>{slotData.data.unanswered || 0}</div>
+                <div className="datum-label">Unanswered</div>
+              </div>
+              <div className="slot-datum">
+                <div className="datum-val" style={{ color: 'var(--warning)' }}>{slotData.data.ignored || 0}</div>
+                <div className="datum-label">Ignored</div>
+              </div>
+              <div className="slot-datum">
+                <div className="datum-val" style={{ color: 'var(--purple)' }}>{slotData.data.salesPoints || 0}</div>
+                <div className="datum-label">Sales Pts</div>
+              </div>
             </div>
           </div>
         )}
@@ -99,7 +145,7 @@ export default function SlotCard({ slot, slotData, onSubmit, onMiss }) {
 
       {isPending && (
         <div className="slot-foot">
-          <button className="btn btn-primary btn-sm" onClick={handleSubmit}>
+          <button className="btn btn-primary btn-sm" onClick={handleSubmit} disabled={ansInvalid || convInvalid}>
             <Send size={14} /> Submit Audit
           </button>
           <button className="btn btn-outline btn-sm" onClick={() => onMiss(slot.id)}>
