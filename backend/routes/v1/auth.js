@@ -13,6 +13,7 @@ const {
   hashToken,
   requireAuth,
 } = require('../../middleware/auth')
+const { sendMail } = require('../../services/mailer')
 
 const router = express.Router()
 
@@ -217,6 +218,13 @@ router.post('/forgot-password', loginLimiter, validate(z.object({ identifier: z.
         data: { resetTokenHash: hashToken(rawToken), resetTokenExpires: new Date(Date.now() + 30 * 60 * 1000) },
       })
       await prisma.securityLog.create({ data: { userId: user.id, event: 'PASSWORD_RESET_REQUESTED', ipAddress: req.ip, success: true } })
+      const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '')
+      const resetLink = `${frontendUrl}/forgot-password?token=${rawToken}`
+      sendMail({
+        to: user.email,
+        subject: 'AuditFlow — Password Reset Request',
+        text: `Hello ${user.name},\n\nReset your AuditFlow password using this link (valid for 30 minutes):\n${resetLink}\n\nIf you did not request this, please ignore this email.`,
+      }).catch(() => {})
     }
     res.json({ success: true, message: 'If an account matches, password reset instructions have been issued.' })
   } catch {

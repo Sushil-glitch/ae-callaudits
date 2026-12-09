@@ -5,6 +5,7 @@ const { validate } = require('../../middleware/validate')
 const { requireAuth, requireRole, assertManagerCanAccessUser } = require('../../middleware/auth')
 const { getIstDateString } = require('../../utils/time')
 const { enqueueSyncEvent, recordActivity } = require('../../services/outbox')
+const { sendMail } = require('../../services/mailer')
 
 const followupsRouter = express.Router()
 const tasksRouter = express.Router()
@@ -121,6 +122,15 @@ tasksRouter.post('/', requireAuth, requireRole('MANAGER', 'SUPER_ADMIN'), valida
     return t
   })
   req.app.get('io')?.to(`user:${task.assigneeId}`).emit('task:assigned', task)
+  prisma.user.findUnique({ where: { id: task.assigneeId }, select: { email: true, name: true } }).then(emp => {
+    if (emp?.email) {
+      sendMail({
+        to: emp.email,
+        subject: `AuditFlow — New Task Assigned: ${task.title}`,
+        text: `Hello ${emp.name},\n\n${req.user.name} assigned a ${task.priority} priority task to you:\n"${task.title}"\nDue Date: ${task.dueDate}`,
+      }).catch(() => {})
+    }
+  }).catch(() => {})
   res.status(201).json({ task })
 })
 
@@ -174,6 +184,13 @@ escalationsRouter.post('/', requireAuth, requireRole('MANAGER', 'SUPER_ADMIN'), 
     return e
   })
   req.app.get('io')?.emit('escalation:updated', escalation)
+  if (emp.email) {
+    sendMail({
+      to: emp.email,
+      subject: 'AuditFlow — Performance Escalation Notice',
+      text: `Hello ${emp.name},\n\nAn escalation has been raised by ${req.user.name}:\nReason: ${escalation.reason}`,
+    }).catch(() => {})
+  }
   res.status(201).json({ escalation })
 })
 

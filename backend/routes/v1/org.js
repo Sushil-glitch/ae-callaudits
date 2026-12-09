@@ -6,6 +6,7 @@ const prisma = require('../../lib/prisma')
 const { validate } = require('../../middleware/validate')
 const { requireAuth, requireRole } = require('../../middleware/auth')
 const { recordActivity } = require('../../services/outbox')
+const { sendMail } = require('../../services/mailer')
 
 const usersRouter = express.Router()
 const teamsRouter = express.Router()
@@ -127,6 +128,12 @@ usersRouter.post('/invitations', requireAuth, requireRole('SUPER_ADMIN'), valida
         expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
       },
     })
+    const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '')
+    sendMail({
+      to: invite.email,
+      subject: 'You are invited to AuditFlow',
+      text: `Hello,\n\nYou have been invited to join AuditFlow as ${invite.roleName}.\nInvitation Code: ${invite.code}\nRegister here: ${frontendUrl}/register`,
+    }).catch(() => {})
     res.status(201).json({ invitation: invite })
   } catch (err) {
     res.status(400).json({ error: err.message })
