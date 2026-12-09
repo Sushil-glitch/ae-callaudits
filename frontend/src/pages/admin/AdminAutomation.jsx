@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Cpu, Plus, Clock } from 'lucide-react'
+import { Cpu, Plus, Clock, RefreshCw } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useData } from '../../context/DataContext'
 import { useToast } from '../../context/ToastContext'
+import { apiFetch } from '../../services/api'
 import Drawer from '../../components/Drawer'
 
 export default function AdminAutomation() {
@@ -12,6 +13,21 @@ export default function AdminAutomation() {
   const store = getStore()
   const wbConn = store.workbook?.connection
   const wbOutbox = store.workbook?.outbox || []
+  const [wbRemote, setWbRemote] = useState(null)
+  const [wbLoading, setWbLoading] = useState(false)
+
+  async function handleFetchWorkbook() {
+    setWbLoading(true)
+    try {
+      const data = await apiFetch('/workbook/remote')
+      setWbRemote(data)
+      addToast('Fetched live WorkBook summary.', 'success')
+    } catch (err) {
+      addToast(err.message || 'Failed to fetch WorkBook data.', 'error')
+    } finally {
+      setWbLoading(false)
+    }
+  }
 
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [step, setStep] = useState(1)
@@ -108,8 +124,11 @@ export default function AdminAutomation() {
             <span className={`badge ${wbConn?.healthStatus === 'healthy' ? 'badge-done' : 'badge-warning'}`}>
               {wbConn?.healthStatus || 'healthy'}
             </span>
+            <button className="btn btn-outline btn-xs" onClick={handleFetchWorkbook} disabled={wbLoading}>
+              <RefreshCw size={12} /> {wbLoading ? 'Fetching...' : 'Live WorkBook Sync'}
+            </button>
             <button className="btn btn-outline btn-xs" onClick={async () => { const r = await resyncWorkbook(); addToast(`Workbook resync processed ${r?.processed || 0} record(s).`, 'success') }}>
-              Resync Now
+              Resync Outbox
             </button>
           </div>
         </div>
@@ -119,6 +138,13 @@ export default function AdminAutomation() {
           <span>Failed: <strong className="tabular">{wbOutbox.filter(o => o.status === 'FAILED').length}</strong></span>
           <span>Last Sync: <strong>{wbConn?.lastSyncedAt ? new Date(wbConn.lastSyncedAt).toLocaleString('en-IN') : 'Never'}</strong></span>
         </div>
+        {wbRemote && (
+          <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--border-light)', fontSize: 13, display: 'flex', gap: 20, flexWrap: 'wrap' }}>
+            <span>WorkBook Users: <strong className="tabular">{wbRemote.usersCount}</strong></span>
+            <span>WorkBook Teams: <strong className="tabular">{wbRemote.teamsCount}</strong></span>
+            <span>WorkBooks: <strong className="tabular">{wbRemote.workbooksCount}</strong></span>
+          </div>
+        )}
       </div>
 
       <div className="card">

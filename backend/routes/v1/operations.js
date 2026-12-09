@@ -114,10 +114,15 @@ tasksRouter.post('/', requireAuth, requireRole('MANAGER', 'SUPER_ADMIN'), valida
     const t = await tx.task.create({
       data: { ...req.body, assignerId: req.user.id },
     })
+    const assignee = await tx.user.findUnique({ where: { id: t.assigneeId }, select: { email: true } })
     await tx.notification.create({
       data: { userId: t.assigneeId, title: 'New Task Assigned', message: `${req.user.name} assigned: ${t.title}`, type: 'info' },
     })
-    await enqueueSyncEvent(tx, 'Task', t.id, 'TASK_ASSIGNED', t)
+    await enqueueSyncEvent(tx, 'Task', t.id, 'TASK_ASSIGNED', {
+      ...t,
+      assigneeEmail: assignee?.email,
+      assignerEmail: req.user.email,
+    })
     await recordActivity(tx, req.user, `Assigned task "${t.title}"`)
     return t
   })

@@ -66,6 +66,18 @@ class ExternalWorkbookAdapter {
     return this.request('/workbooks')
   }
 
+  async fetchReports(date, includeEod = true) {
+    return this.request(`/reports?date=${encodeURIComponent(date)}&includeEod=${includeEod}`)
+  }
+
+  async fetchSalepoint(date) {
+    return this.request(`/salepoint?date=${encodeURIComponent(date)}`)
+  }
+
+  async fetchEod(date) {
+    return this.request(`/eod?date=${encodeURIComponent(date)}`)
+  }
+
   async pushRecord(event, mappings = []) {
     const mappedPayload = { ...event.payload }
     mappings
@@ -76,16 +88,20 @@ class ExternalWorkbookAdapter {
         }
       })
 
-    // WorkBook External API v1.1.0 currently exposes POST /tasks for writes
+    // WorkBook External API v1.1.0 POST /api/v1/external/tasks
     if (event.entityType === 'Task' && event.eventType === 'TASK_ASSIGNED') {
+      const priorityMap = { LOW: 'LOW', MEDIUM: 'MEDIUM', HIGH: 'HIGH', URGENT: 'URGENT', Low: 'LOW', Medium: 'MEDIUM', High: 'HIGH' }
+      const body = {
+        title: mappedPayload.title,
+        description: mappedPayload.description || `Delegated from AuditFlow`,
+        targetDate: mappedPayload.dueDate || undefined,
+        priority: priorityMap[mappedPayload.priority] || 'MEDIUM',
+        ...(mappedPayload.assigneeEmail ? { assignedTo: [mappedPayload.assigneeEmail] } : {}),
+        ...(mappedPayload.assignerEmail ? { assignedBy: mappedPayload.assignerEmail } : {}),
+      }
       const res = await this.request('/tasks', {
         method: 'POST',
-        body: JSON.stringify({
-          title: mappedPayload.title,
-          description: mappedPayload.description || `Assigned via AuditFlow (${mappedPayload.dueDate || ''})`,
-          priority: mappedPayload.priority || 'Medium',
-          dueDate: mappedPayload.dueDate,
-        }),
+        body: JSON.stringify(body),
       })
       return {
         ok: true,

@@ -137,6 +137,32 @@ workbookRouter.get('/health', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER')
   }
 })
 
+workbookRouter.get('/remote', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER'), async (req, res) => {
+  try {
+    const adapter = getWorkbookAdapter()
+    if (!adapter.fetchUsers) {
+      return res.json({ provider: 'mock', usersCount: 0, teamsCount: 0, workbooksCount: 0, salepoint: null })
+    }
+    const date = req.query.date || new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
+    const [users, teams, workbooks, salepoint] = await Promise.all([
+      adapter.fetchUsers(),
+      adapter.fetchTeams(),
+      adapter.fetchWorkbooks(),
+      adapter.fetchSalepoint(date).catch(() => null),
+    ])
+    res.json({
+      provider: 'external',
+      date,
+      usersCount: users.count ?? (users.data || []).length,
+      teamsCount: (teams.data || []).length,
+      workbooksCount: (workbooks.data || []).length,
+      salepoint: salepoint?.data || salepoint || null,
+    })
+  } catch (err) {
+    res.status(502).json({ error: err.message })
+  }
+})
+
 workbookRouter.post('/resync', requireAuth, requireRole('SUPER_ADMIN'), async (req, res) => {
   await prisma.syncOutbox.updateMany({
     where: { status: 'FAILED' },
