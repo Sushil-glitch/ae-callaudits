@@ -132,6 +132,7 @@ html, body {
   color: var(--text);
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
+  scroll-behavior: smooth;
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 

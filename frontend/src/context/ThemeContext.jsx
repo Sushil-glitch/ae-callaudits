@@ -1,17 +1,14 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react'
 
 const ThemeContext = createContext()
-const THEME_KEY = 'af_theme_v1'
+const THEME_KEY = 'af_theme_v2'
 
 function getInitialTheme() {
   try {
     const saved = localStorage.getItem(THEME_KEY)
-    if (saved === 'light' || saved === 'dark') return saved
+    if (saved === 'dark' || saved === 'light') return saved
   } catch {
     // ignore storage errors
-  }
-  if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches) {
-    return 'dark'
   }
   return 'light'
 }

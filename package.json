@@ -1,28 +1,13 @@
 {
-  "name": "auditflow",
+  "name": "auditflow-monorepo",
   "private": true,
   "version": "1.0.0",
-  "description": "AuditFlow - Call Audit Management System",
-  "type": "module",
+  "description": "AuditFlow - Enterprise Call Audit Management (Frontend + Neon Postgres Backend)",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview",
-    "server": "node server/index.js",
-    "dev:all": "concurrently \"npm run dev\" \"npm run server\""
-  },
-  "dependencies": {
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "react-router-dom": "^6.28.0",
-    "lucide-react": "^0.460.0",
-    "axios": "^1.7.9"
-  },
-  "devDependencies": {
-    "@types/react": "^18.3.12",
-    "@types/react-dom": "^18.3.1",
-    "@vitejs/plugin-react": "^4.3.4",
-    "vite": "^6.0.1",
-    "concurrently": "^9.1.0"
+    "dev": "npm --prefix frontend run dev",
+    "build": "npm --prefix frontend run build",
+    "server": "npm --prefix backend run dev",
+    "start": "npm --prefix backend start",
+    "dev:all": "npx --prefix frontend concurrently \"npm run dev\" \"npm run server\""
   }
 }

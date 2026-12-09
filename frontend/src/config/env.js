@@ -1,8 +1,8 @@
 const ENV = {
-  APP_NAME: import.meta.env.VITE_APP_NAME || 'AuditFlow',
-  API_URL: import.meta.env.VITE_API_URL || 'http://localhost:5000/api',
-  MANAGER_NAME: import.meta.env.VITE_MANAGER_NAME || 'Tejas',
-  COMPANY: import.meta.env.VITE_COMPANY_NAME || 'AuditFlow Corp',
+  APP_NAME: 'AuditFlow',
+  API_URL: '/api',
+  MANAGER_NAME: 'Tejas',
+  COMPANY: 'AuditFlow Corp',
 
   EMPLOYEES: ['Sushil', 'Teja'],
 
