@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react'
-import { apiFetch, setAccessToken } from '../services/api'
+import { apiFetch, getApiBase, setAccessToken } from '../services/api'
 
 const AuthContext = createContext()
 
@@ -96,14 +96,9 @@ export function AuthProvider({ children }) {
   }, [])
 
   const logout = useCallback(async () => {
-    try {
-      await apiFetch('/auth/logout', { method: 'POST' })
-    } catch {
-      // ignore
-    } finally {
-      setAccessToken(null)
-      setUser(null)
-    }
+    setAccessToken(null)
+    setUser(null)
+    fetch(`${getApiBase()}/auth/logout`, { method: 'POST', credentials: 'include' }).catch(() => {})
   }, [])
 
   return (

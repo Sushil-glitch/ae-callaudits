@@ -9,7 +9,14 @@ export default function AdminLogs() {
   const [roleFilter, setRoleFilter] = useState('all')
 
   const logs = store.activityLogs
-    .filter(l => roleFilter === 'all' || l.role === roleFilter)
+    .filter(l => {
+      if (roleFilter === 'all') return true
+      const r = String(l.role || '').toUpperCase()
+      if (roleFilter === 'admin') return r === 'SUPER_ADMIN' || r === 'ADMIN'
+      if (roleFilter === 'manager') return r === 'MANAGER'
+      if (roleFilter === 'employee') return r === 'EMPLOYEE'
+      return true
+    })
     .filter(l => !search.trim() || l.actorName.toLowerCase().includes(search.toLowerCase()) || l.action.toLowerCase().includes(search.toLowerCase()))
 
   return (

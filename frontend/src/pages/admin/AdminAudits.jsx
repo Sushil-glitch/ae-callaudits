@@ -10,11 +10,11 @@ export default function AdminAudits() {
   const [dateFilter, setDateFilter] = useState(getDateOffset(0))
   const [teamFilter, setTeamFilter] = useState('all')
 
-  const employees = store.users.filter(u => u.role === 'employee' && (teamFilter === 'all' || u.teamId === teamFilter))
+  const employees = store.users.filter(u => (u.role === 'EMPLOYEE' || u.role === 'employee') && (teamFilter === 'all' || u.teams?.[0]?.id === teamFilter || u.teamId === teamFilter))
   const rows = []
   employees.forEach(emp => {
     const rec = store.audits[`${emp.id}_${dateFilter}`]
-    const team = store.teams.find(t => t.id === emp.teamId)
+    const team = emp.teams?.[0] || store.teams.find(t => t.id === emp.teamId)
     store.config.slots.forEach(slot => {
       const sd = rec?.slots?.[slot.id] || { status: 'pending', data: {} }
       rows.push({

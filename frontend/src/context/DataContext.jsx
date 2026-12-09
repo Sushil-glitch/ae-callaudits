@@ -40,7 +40,7 @@ export function DataProvider({ children }) {
   const [version, setVersion] = useState(0)
 
   const syncFromApi = useCallback(async () => {
-    if (!user) {
+    if (!user || !getAccessToken()) {
       setStore(EMPTY_STORE)
       return
     }

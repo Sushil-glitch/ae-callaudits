@@ -10,17 +10,18 @@ export default function ManagerEscalations() {
   const { addToast } = useToast()
   const store = getStore()
 
-  const employees = store.users.filter(u => u.role === 'employee')
-  const [empId, setEmpId] = useState(employees[0]?.id || '')
+  const employees = store.users.filter(u => u.role === 'EMPLOYEE' || u.role === 'employee')
+  const [empId, setEmpId] = useState('')
+  const selectedEmpId = empId || employees[0]?.id || ''
   const [reason, setReason] = useState('')
 
-  function handleCreate(e) {
+  async function handleCreate(e) {
     e.preventDefault()
-    if (!empId || !reason.trim()) {
+    if (!selectedEmpId || !reason.trim()) {
       addToast('Select an employee and enter an escalation reason.', 'warning')
       return
     }
-    escalateEmployee(empId, user.name, reason.trim())
+    await escalateEmployee(selectedEmpId, user.name, reason.trim())
     setReason('')
     addToast('Escalation submitted to Super Admin.', 'warning')
   }
@@ -40,7 +41,7 @@ export default function ManagerEscalations() {
           <div className="form-grid-2">
             <div className="field-group">
               <label className="field-label">Employee</label>
-              <select value={empId} onChange={e => setEmpId(e.target.value)}>
+              <select value={selectedEmpId} onChange={e => setEmpId(e.target.value)}>
                 {employees.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
               </select>
             </div>

@@ -1,14 +1,17 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Shield, Users, Phone, AlertTriangle, Activity, ArrowRight, Sliders, FileText, Cpu } from 'lucide-react'
+import { Shield, Users, Phone, AlertTriangle, Activity, ArrowRight, Sliders, FileText, Cpu, RefreshCw } from 'lucide-react'
 import { useData } from '../context/DataContext'
+import { useToast } from '../context/ToastContext'
 import MetricCard from '../components/MetricCard'
 import { AreaLineChart, SegmentedControl } from '../components/charts/Charts'
 import { formatDate } from '../utils/helpers'
 
 export default function SuperAdminDashboard() {
-  const { getStore, getTeamSummary } = useData()
+  const { getStore, getTeamSummary, resyncWorkbook } = useData()
+  const { addToast } = useToast()
   const [compare, setCompare] = useState('current')
+  const [syncingWb, setSyncingWb] = useState(false)
   const store = getStore()
   const summary = getTeamSummary()
 
@@ -37,7 +40,24 @@ export default function SuperAdminDashboard() {
           <div className="page-title"><Shield size={24} /> Organization Dashboard</div>
           <div className="page-subtitle">{formatDate()} &middot; {store.config.companyName}</div>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            className="btn btn-outline btn-sm"
+            disabled={syncingWb}
+            onClick={async () => {
+              setSyncingWb(true)
+              try {
+                const r = await resyncWorkbook()
+                addToast(`WorkBook synced (${r?.processed || 0} outbox item(s)).`, 'success')
+              } catch (e) {
+                addToast(e.message || 'WorkBook sync failed.', 'error')
+              } finally {
+                setSyncingWb(false)
+              }
+            }}
+          >
+            <RefreshCw size={14} /> {syncingWb ? 'Syncing...' : 'Sync WorkBook'}
+          </button>
           <Link to="/admin/users" className="btn btn-outline btn-sm">Manage Users</Link>
           <Link to="/admin/reports" className="btn btn-primary btn-sm">Reports &amp; CSV <ArrowRight size={14} /></Link>
         </div>

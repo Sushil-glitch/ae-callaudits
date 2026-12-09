@@ -15,7 +15,7 @@ export default function ManagerAudits() {
   const [empFilter, setEmpFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
 
-  const employees = store.users.filter(u => u.role === 'employee')
+  const employees = store.users.filter(u => u.role === 'EMPLOYEE' || u.role === 'employee')
   const rows = []
 
   employees
