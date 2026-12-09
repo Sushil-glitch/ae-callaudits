@@ -144,11 +144,12 @@ workbookRouter.get('/remote', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER')
       return res.json({ provider: 'mock', usersCount: 0, teamsCount: 0, workbooksCount: 0, salepoint: null })
     }
     const date = req.query.date || new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
-    const [users, teams, workbooks, salepoint] = await Promise.all([
+    const [users, teams, workbooks, salepoint, reports] = await Promise.all([
       adapter.fetchUsers(),
       adapter.fetchTeams(),
       adapter.fetchWorkbooks(),
       adapter.fetchSalepoint(date).catch(() => null),
+      adapter.fetchReports(date, true).catch(() => null),
     ])
     res.json({
       provider: 'external',
@@ -156,6 +157,7 @@ workbookRouter.get('/remote', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER')
       usersCount: users.count ?? (users.data || []).length,
       teamsCount: (teams.data || []).length,
       workbooksCount: (workbooks.data || []).length,
+      reportsCount: reports?.count ?? (reports?.data || []).length,
       salepoint: salepoint?.data || salepoint || null,
     })
   } catch (err) {

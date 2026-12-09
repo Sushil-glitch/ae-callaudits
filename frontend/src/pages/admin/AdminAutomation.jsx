@@ -143,6 +143,10 @@ export default function AdminAutomation() {
             <span>WorkBook Users: <strong className="tabular">{wbRemote.usersCount}</strong></span>
             <span>WorkBook Teams: <strong className="tabular">{wbRemote.teamsCount}</strong></span>
             <span>WorkBooks: <strong className="tabular">{wbRemote.workbooksCount}</strong></span>
+            <span>Daily Reports ({wbRemote.date}): <strong className="tabular">{wbRemote.reportsCount ?? 0}</strong></span>
+            {wbRemote.salepoint?.totals && (
+              <span>Salepoint Calls: <strong className="tabular">{wbRemote.salepoint.totals.totalCalls ?? 0}</strong></span>
+            )}
           </div>
         )}
       </div>

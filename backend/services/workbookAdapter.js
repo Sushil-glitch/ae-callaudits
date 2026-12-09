@@ -91,12 +91,20 @@ class ExternalWorkbookAdapter {
     // WorkBook External API v1.1.0 POST /api/v1/external/tasks
     if (event.entityType === 'Task' && event.eventType === 'TASK_ASSIGNED') {
       const priorityMap = { LOW: 'LOW', MEDIUM: 'MEDIUM', HIGH: 'HIGH', URGENT: 'URGENT', Low: 'LOW', Medium: 'MEDIUM', High: 'HIGH' }
+      let targetEmail = mappedPayload.assigneeEmail
+      if (targetEmail && mappedPayload.assigneeName) {
+        const search = await this.request(`/users?search=${encodeURIComponent(mappedPayload.assigneeName)}`).catch(() => null)
+        const exact = (search?.data || []).find(u => u.email?.toLowerCase() === targetEmail.toLowerCase())
+        if (!exact && search?.data?.[0]?.email) {
+          targetEmail = search.data[0].email
+        }
+      }
       const body = {
         title: mappedPayload.title,
         description: mappedPayload.description || `Delegated from AuditFlow`,
         targetDate: mappedPayload.dueDate || undefined,
         priority: priorityMap[mappedPayload.priority] || 'MEDIUM',
-        ...(mappedPayload.assigneeEmail ? { assignedTo: [mappedPayload.assigneeEmail] } : {}),
+        ...(targetEmail ? { assignedTo: [targetEmail] } : {}),
         ...(mappedPayload.assignerEmail ? { assignedBy: mappedPayload.assignerEmail } : {}),
       }
       const res = await this.request('/tasks', {
