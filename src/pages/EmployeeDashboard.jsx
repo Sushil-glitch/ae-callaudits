@@ -82,7 +82,6 @@ export default function EmployeeDashboard() {
           <div className="page-subtitle">{formatDate()} &middot; Daily Target: <strong className="tabular">{dailyTarget}</strong> calls</div>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <span className="badge badge-done"><Flame size={13} /> 5-Day On-Time Streak</span>
           <Link to="/employee/history" className="btn btn-outline btn-sm">Audit History</Link>
           <Link to="/employee/tasks" className="btn btn-primary btn-sm">My Tasks</Link>
         </div>
@@ -98,10 +97,10 @@ export default function EmployeeDashboard() {
       )}
 
       <div className="metrics">
-        <MetricCard label="Total Calls" value={totalCalls} delta="+8%" sub={`${slotsCompleted}/${store.config.slots.length} slots done`} icon={Phone} bgColor="var(--primary-subtle)" fgColor="var(--primary)" sparkline={[28, 34, 31, 40, 38, 42, totalCalls || 45]} />
-        <MetricCard label="Answered" value={totalAnswered} delta="+4%" sub={`${calcPercentage(totalAnswered, totalCalls)}% pick rate`} icon={CheckCircle} bgColor="var(--success-bg)" fgColor="var(--success)" sparkline={[18, 22, 24, 29, 27, 30, totalAnswered || 32]} />
-        <MetricCard label="Converted" value={totalConverted} delta="+6%" sub={`${calcPercentage(totalConverted, totalAnswered)}% conversion`} icon={Target} bgColor="var(--purple-subtle)" fgColor="var(--purple)" sparkline={[6, 8, 7, 10, 9, 11, totalConverted || 12]} />
-        <MetricCard label="Unanswered" value={totalUnanswered} delta="-2%" sub={`${calcPercentage(totalUnanswered, totalCalls)}% missed`} icon={AlertTriangle} bgColor="var(--error-bg)" fgColor="var(--error)" sparkline={[12, 11, 10, 9, 9, 8, totalUnanswered || 8]} />
+        <MetricCard label="Total Calls" value={totalCalls} sub={`${slotsCompleted}/${store.config.slots.length} slots done`} icon={Phone} bgColor="var(--primary-subtle)" fgColor="var(--primary)" />
+        <MetricCard label="Answered" value={totalAnswered} sub={`${calcPercentage(totalAnswered, totalCalls)}% pick rate`} icon={CheckCircle} bgColor="var(--success-bg)" fgColor="var(--success)" />
+        <MetricCard label="Converted" value={totalConverted} sub={`${calcPercentage(totalConverted, totalAnswered)}% conversion`} icon={Target} bgColor="var(--purple-subtle)" fgColor="var(--purple)" />
+        <MetricCard label="Unanswered" value={totalUnanswered} sub={`${calcPercentage(totalUnanswered, totalCalls)}% missed`} icon={AlertTriangle} bgColor="var(--error-bg)" fgColor="var(--error)" />
       </div>
 
       <div className="form-grid-2" style={{ marginBottom: 24 }}>

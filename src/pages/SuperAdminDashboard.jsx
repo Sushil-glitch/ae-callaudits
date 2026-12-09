@@ -15,21 +15,13 @@ export default function SuperAdminDashboard() {
   const totalCalls = summary.reduce((s, e) => s + e.calls, 0)
   const openEscalations = store.escalations.filter(e => e.status === 'Open').length
 
-  const trendSeries = compare === 'current'
-    ? [
-        { label: 'Mon', value: 118 },
-        { label: 'Tue', value: 132 },
-        { label: 'Wed', value: 126 },
-        { label: 'Thu', value: 148 },
-        { label: 'Fri', value: totalCalls || 135 },
-      ]
-    : [
-        { label: 'Mon', value: 102 },
-        { label: 'Tue', value: 114 },
-        { label: 'Wed', value: 119 },
-        { label: 'Thu', value: 128 },
-        { label: 'Fri', value: 134 },
-      ]
+  const trendSeries = store.config.slots.map(s => {
+    let val = 0
+    summary.forEach(emp => {
+      val += Number(emp.data?.slots?.[s.id]?.data?.totalCalls || 0)
+    })
+    return { label: s.label, value: val }
+  })
 
   const quickTiles = [
     { to: '/admin/users', icon: Users, label: 'Users & Teams', desc: `${store.users.length} accounts`, color: 'var(--primary)' },
@@ -52,10 +44,10 @@ export default function SuperAdminDashboard() {
       </div>
 
       <div className="metrics">
-        <MetricCard label="Active Users" value={store.users.filter(u => u.status === 'active').length} delta="+1" sub={`${store.teams.length} teams`} icon={Users} bgColor="var(--primary-subtle)" fgColor="var(--primary)" sparkline={[3, 3, 3, 4, 4, 4, store.users.length]} />
-        <MetricCard label="Company Calls" value={totalCalls} delta="+9%" sub={`Target: ${store.config.dailyCallTarget}`} icon={Phone} bgColor="var(--success-bg)" fgColor="var(--success)" sparkline={[102, 118, 126, 132, 148, 140, totalCalls || 135]} />
-        <MetricCard label="Open Escalations" value={openEscalations} sub={`${store.escalations.length} total`} icon={AlertTriangle} bgColor="var(--error-bg)" fgColor="var(--error)" sparkline={[2, 1, 2, 1, 0, 1, openEscalations]} />
-        <MetricCard label="Audit Logs" value={store.activityLogs.length} sub="Tracked actions" icon={Activity} bgColor="var(--info-bg)" fgColor="var(--info)" sparkline={[4, 8, 12, 15, 19, 22, store.activityLogs.length]} />
+        <MetricCard label="Active Users" value={store.users.filter(u => u.status === 'active').length} sub={`${store.teams.length} teams`} icon={Users} bgColor="var(--primary-subtle)" fgColor="var(--primary)" />
+        <MetricCard label="Company Calls" value={totalCalls} sub={`Target: ${store.config.dailyCallTarget}`} icon={Phone} bgColor="var(--success-bg)" fgColor="var(--success)" />
+        <MetricCard label="Open Escalations" value={openEscalations} sub={`${store.escalations.length} total`} icon={AlertTriangle} bgColor="var(--error-bg)" fgColor="var(--error)" />
+        <MetricCard label="Audit Logs" value={store.activityLogs.length} sub="Tracked actions" icon={Activity} bgColor="var(--info-bg)" fgColor="var(--info)" />
       </div>
 
       <div className="chart-card">
@@ -94,7 +86,9 @@ export default function SuperAdminDashboard() {
           <table className="tbl">
             <thead><tr><th>Actor</th><th>Role</th><th>Action</th><th>Time</th></tr></thead>
             <tbody>
-              {store.activityLogs.slice(0, 6).map(l => (
+              {store.activityLogs.length === 0 ? (
+                <tr><td colSpan="4" className="tbl-empty">No activity recorded yet.</td></tr>
+              ) : store.activityLogs.slice(0, 6).map(l => (
                 <tr key={l.id}>
                   <td>
                     <div className="cell-with-avatar">

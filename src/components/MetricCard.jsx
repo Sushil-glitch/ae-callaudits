@@ -35,7 +35,7 @@ export default function MetricCard({
   bgColor = 'var(--primary-subtle)',
   fgColor = 'var(--primary)',
   delta = null,
-  sparkline = [18, 22, 19, 27, 25, 31, 34],
+  sparkline = null,
 }) {
   const numericTarget = typeof value === 'number' ? value : null
   const [displayVal, setDisplayVal] = useState(numericTarget !== null ? 0 : value)

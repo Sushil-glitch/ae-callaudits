@@ -43,7 +43,13 @@ export default function AdminAutomation() {
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 24 }}>
-        {allRules.map(a => (
+        {allRules.length === 0 ? (
+          <div className="empty-state big">
+            <Cpu size={36} />
+            <h3>No Automation Rules</h3>
+            <p>Create a simulated workflow rule to get started.</p>
+          </div>
+        ) : allRules.map(a => (
           <div key={a.id} className="card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
               <div className="metric-icon" style={{ background: a.enabled ? 'var(--primary-subtle)' : 'var(--surface-subtle)', color: a.enabled ? 'var(--primary)' : 'var(--text-muted)' }}>
@@ -56,9 +62,6 @@ export default function AdminAutomation() {
                 </div>
                 <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 3 }}>
                   <strong>Trigger:</strong> {a.trigger} &rarr; <strong>Action:</strong> {a.action}
-                </div>
-                <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 3, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                  <Clock size={12} /> Last simulated run: Today 11:05 AM
                 </div>
               </div>
             </div>
@@ -98,15 +101,8 @@ export default function AdminAutomation() {
 
       <div className="card">
         <div className="card-header"><div className="card-title">Recent Simulated Run History</div></div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
-            <span>Auto-Remind Pending Slots &middot; Triggered for 4:45 PM slot</span>
-            <span className="badge badge-done">Simulated OK</span>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
-            <span>Escalate Repeated Misses &middot; Checked 2 employees</span>
-            <span className="badge badge-done">Simulated OK</span>
-          </div>
+        <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+          No simulated runs recorded yet.
         </div>
       </div>
 

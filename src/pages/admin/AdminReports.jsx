@@ -70,9 +70,9 @@ export default function AdminReports() {
       </div>
 
       <div className="metrics">
-        <MetricCard label="Total Calls" value={totalCalls} delta="+9%" sub={`Preset: ${preset}`} />
-        <MetricCard label="Pick Rate" value={`${calcPercentage(totalAns, totalCalls)}%`} delta="+3%" sub={`${totalAns} answered`} fgColor="var(--success)" bgColor="var(--success-bg)" />
-        <MetricCard label="Conversion" value={`${calcPercentage(totalConv, totalAns)}%`} delta="+5%" sub={`${totalConv} converted`} fgColor="var(--purple)" bgColor="var(--purple-subtle)" />
+        <MetricCard label="Total Calls" value={totalCalls} sub={`Preset: ${preset}`} />
+        <MetricCard label="Pick Rate" value={`${calcPercentage(totalAns, totalCalls)}%`} sub={`${totalAns} answered`} fgColor="var(--success)" bgColor="var(--success-bg)" />
+        <MetricCard label="Conversion" value={`${calcPercentage(totalConv, totalAns)}%`} sub={`${totalConv} converted`} fgColor="var(--purple)" bgColor="var(--purple-subtle)" />
       </div>
 
       <div className="form-grid-2" style={{ marginBottom: 24 }}>

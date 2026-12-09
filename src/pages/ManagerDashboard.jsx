@@ -55,10 +55,10 @@ export default function ManagerDashboard() {
       </div>
 
       <div className="metrics">
-        <MetricCard label="Team Calls" value={teamCalls} delta="+11%" sub={`${summary.length} active auditors`} icon={Users} bgColor="var(--primary-subtle)" fgColor="var(--primary)" sparkline={[90, 105, 98, 118, 124, 130, teamCalls || 135]} />
-        <MetricCard label="Answered" value={teamAnswered} delta="+5%" sub={`${calcPercentage(teamAnswered, teamCalls)}% pick rate`} icon={CheckSquare} bgColor="var(--success-bg)" fgColor="var(--success)" sparkline={[62, 70, 68, 82, 88, 94, teamAnswered || 100]} />
-        <MetricCard label="Converted" value={teamConverted} delta="+7%" sub={`${calcPercentage(teamConverted, teamAnswered)}% conversion`} icon={BarChart3} bgColor="var(--purple-subtle)" fgColor="var(--purple)" sparkline={[20, 24, 22, 29, 31, 34, teamConverted || 36]} />
-        <MetricCard label="Slots Done" value={teamSlots} sub={`${teamMissed} missed today`} icon={CheckSquare} bgColor="var(--info-bg)" fgColor="var(--info)" sparkline={[4, 6, 5, 7, 6, 7, teamSlots || 3]} />
+        <MetricCard label="Team Calls" value={teamCalls} sub={`${summary.length} active auditors`} icon={Users} bgColor="var(--primary-subtle)" fgColor="var(--primary)" />
+        <MetricCard label="Answered" value={teamAnswered} sub={`${calcPercentage(teamAnswered, teamCalls)}% pick rate`} icon={CheckSquare} bgColor="var(--success-bg)" fgColor="var(--success)" />
+        <MetricCard label="Converted" value={teamConverted} sub={`${calcPercentage(teamConverted, teamAnswered)}% conversion`} icon={BarChart3} bgColor="var(--purple-subtle)" fgColor="var(--purple)" />
+        <MetricCard label="Slots Done" value={teamSlots} sub={`${teamMissed} missed today`} icon={CheckSquare} bgColor="var(--info-bg)" fgColor="var(--info)" />
       </div>
 
       <div className="form-grid-2" style={{ marginBottom: 24 }}>

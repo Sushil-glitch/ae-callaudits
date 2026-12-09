@@ -96,7 +96,7 @@ export default function Register() {
                 value={inviteCode}
                 onChange={e => setInviteCode(e.target.value.toUpperCase())}
               />
-              <span className="field-hint">Demo codes: <code>INV-EMP-2026</code> or <code>INV-MGR-2026</code></span>
+              <span className="field-hint">Ask your Super Admin to generate an invitation code under Users &amp; Teams.</span>
             </div>
 
             {matchedInvite && (
