@@ -44,12 +44,12 @@ export default function Login() {
   return (
     <div className="auth-split">
       <div className="auth-brand-panel">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontWeight: 800, fontSize: 20 }}>
+        <Link to="/" style={{ display: 'inline-flex', alignItems: 'center', gap: 10, fontWeight: 800, fontSize: 20, color: '#fff' }}>
           <div style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(255,255,255,0.18)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <Phone size={19} />
           </div>
           <span>AuditFlow</span>
-        </div>
+        </Link>
 
         <div style={{ maxWidth: 420 }}>
           <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', opacity: 0.85, marginBottom: 12 }}>

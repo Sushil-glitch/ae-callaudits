@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { NavLink, useNavigate } from 'react-router-dom'
+import { NavLink, Link, useNavigate } from 'react-router-dom'
 import {
   Phone, LogOut, Menu, X, Bell, LayoutDashboard, History, RefreshCw,
   BarChart3, AlertTriangle, CheckSquare, User, Users, Shield,
@@ -109,8 +109,10 @@ export default function Layout({ children }) {
 
       <aside className={`sidebar ${sidebarOpen ? 'open' : ''} ${collapsed ? 'collapsed' : ''}`} aria-label="Primary Navigation">
         <div className="sidebar-brand">
-          <div className="brand-mark"><Phone size={17} strokeWidth={1.7} /></div>
-          <span>AuditFlow</span>
+          <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }} title="Go to Home">
+            <div className="brand-mark"><Phone size={17} strokeWidth={1.7} /></div>
+            <span>AuditFlow</span>
+          </Link>
           <button
             type="button"
             className="btn btn-ghost btn-xs"
