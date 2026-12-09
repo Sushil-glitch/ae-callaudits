@@ -50,7 +50,17 @@ function getDashboardPath(role) {
 }
 
 function ProtectedRoute({ children, allowedRoles }) {
-  const { user } = useAuth()
+  const { user, authReady } = useAuth()
+  if (!authReady) {
+    return (
+      <div className="auth-wrap">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--text-secondary)', fontWeight: 600 }}>
+          <span className="spinner" style={{ borderColor: 'var(--border)', borderTopColor: 'var(--primary)' }} />
+          Restoring session...
+        </div>
+      </div>
+    )
+  }
   if (!user) return <Navigate to="/" replace />
   if (allowedRoles && !allowedRoles.includes(user.role)) {
     return <Navigate to="/unauthorized" replace />

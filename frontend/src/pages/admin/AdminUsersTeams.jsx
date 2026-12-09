@@ -67,14 +67,14 @@ export default function AdminUsersTeams() {
     addToast(`Invitation code generated: ${inv.code}`, 'success')
   }
 
-  function handleCreateTeam(e) {
+  async function handleCreateTeam(e) {
     e.preventDefault()
     if (!teamName.trim()) {
       addToast('Enter a team name.', 'warning')
       return
     }
-    const mgr = store.users.find(u => u.role === 'manager')
-    createTeam(teamName, mgr?.id || user.id, teamTarget, 25, user.name)
+    const mgr = store.users.find(u => u.role === 'MANAGER' || u.role === 'manager')
+    await createTeam(teamName, mgr?.id || user.id, teamTarget, 25, user.name)
     setTeamName('')
     addToast('Team created.', 'success')
   }
@@ -160,7 +160,7 @@ export default function AdminUsersTeams() {
                     <td>
                       <select
                         style={{ width: 'auto', padding: '4px 8px', fontSize: 12.5, minHeight: 32 }}
-                        value={u.role}
+                        value={u.role === 'SUPER_ADMIN' ? 'admin' : u.role === 'MANAGER' ? 'manager' : 'employee'}
                         disabled={u.id === user.id}
                         onChange={e => { updateUser(u.id, { role: e.target.value }, user.name); addToast(`Updated ${u.name}'s role.`, 'success') }}
                       >
@@ -172,13 +172,14 @@ export default function AdminUsersTeams() {
                     <td>
                       <select
                         style={{ width: 'auto', padding: '4px 8px', fontSize: 12.5, minHeight: 32 }}
-                        value={u.teamId}
-                        onChange={e => { updateUser(u.id, { teamId: e.target.value }, user.name); addToast(`Updated ${u.name}'s team.`, 'success') }}
+                        value={u.teams?.[0]?.id || u.teamId || ''}
+                        onChange={e => { if (e.target.value) { updateUser(u.id, { teamId: e.target.value }, user.name); addToast(`Updated ${u.name}'s team.`, 'success') } }}
                       >
+                        <option value="">Unassigned</option>
                         {store.teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
                       </select>
                     </td>
-                    <td><span className={`badge ${u.status === 'active' ? 'badge-done' : 'badge-missed'}`}>{u.status}</span></td>
+                    <td><span className={`badge ${u.isActive !== false && u.status !== 'inactive' ? 'badge-done' : 'badge-missed'}`}>{u.isActive !== false && u.status !== 'inactive' ? 'active' : 'inactive'}</span></td>
                     <td>
                       <button className="btn btn-outline btn-xs" onClick={() => setDrawerUser(u)}>
                         <Eye size={13} /> Details
@@ -221,7 +222,7 @@ export default function AdminUsersTeams() {
                     <td><strong>{t.name}</strong></td>
                     <td className="tabular">{t.targetCalls} calls</td>
                     <td className="tabular">{t.targetConversion}%</td>
-                    <td className="tabular">{store.users.filter(u => u.teamId === t.id).length}</td>
+                    <td className="tabular">{t.members?.length ?? store.users.filter(u => u.teams?.[0]?.id === t.id).length}</td>
                   </tr>
                 ))}
               </tbody>

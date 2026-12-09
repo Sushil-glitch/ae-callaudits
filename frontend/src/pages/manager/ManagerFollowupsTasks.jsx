@@ -11,20 +11,21 @@ export default function ManagerFollowupsTasks() {
   const { addToast } = useToast()
   const store = getStore()
 
-  const employees = store.users.filter(u => u.role === 'employee')
-  const [assigneeId, setAssigneeId] = useState(employees[0]?.id || '')
+  const employees = store.users.filter(u => u.role === 'EMPLOYEE' || u.role === 'employee')
+  const [assigneeId, setAssigneeId] = useState('')
+  const selectedAssignee = assigneeId || employees[0]?.id || ''
   const [title, setTitle] = useState('')
   const [priority, setPriority] = useState('Medium')
   const [dueDate, setDueDate] = useState(getDateOffset(0))
   const [search, setSearch] = useState('')
 
-  function handleAssign(e) {
+  async function handleAssign(e) {
     e.preventDefault()
-    if (!assigneeId || !title.trim()) {
+    if (!selectedAssignee || !title.trim()) {
       addToast('Please select an employee and enter a task title.', 'warning')
       return
     }
-    assignTask(assigneeId, user.id, title.trim(), priority, dueDate)
+    await assignTask(selectedAssignee, user.id, title.trim(), priority, dueDate)
     setTitle('')
     addToast('Task assigned to employee.', 'success')
   }
@@ -48,7 +49,7 @@ export default function ManagerFollowupsTasks() {
           <div className="form-grid-3">
             <div className="field-group">
               <label className="field-label">Employee</label>
-              <select value={assigneeId} onChange={e => setAssigneeId(e.target.value)}>
+              <select value={selectedAssignee} onChange={e => setAssigneeId(e.target.value)}>
                 {employees.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
               </select>
             </div>
