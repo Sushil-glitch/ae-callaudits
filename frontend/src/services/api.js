@@ -1,0 +1,74 @@
+const API_BASE = (import.meta.env.VITE_API_URL || '/api/v1').replace(/\/$/, '')
+
+let accessToken = null
+let refreshPromise = null
+
+export function setAccessToken(token) {
+  accessToken = token || null
+}
+
+export function getAccessToken() {
+  return accessToken
+}
+
+export function getApiBase() {
+  return API_BASE
+}
+
+async function refreshAccessToken() {
+  if (!refreshPromise) {
+    refreshPromise = fetch(`${API_BASE}/auth/refresh`, {
+      method: 'POST',
+      credentials: 'include',
+    })
+      .then(async res => {
+        if (!res.ok) return null
+        const data = await res.json()
+        accessToken = data.accessToken || null
+        return accessToken
+      })
+      .catch(() => null)
+      .finally(() => {
+        refreshPromise = null
+      })
+  }
+  return refreshPromise
+}
+
+export async function apiFetch(path, options = {}) {
+  const url = `${API_BASE}${path.startsWith('/') ? path : `/${path}`}`
+  const headers = {
+    ...(options.body && !(options.body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}),
+    ...(options.headers || {}),
+  }
+  if (accessToken) {
+    headers.Authorization = `Bearer ${accessToken}`
+  }
+
+  let res = await fetch(url, {
+    ...options,
+    headers,
+    credentials: 'include',
+  })
+
+  if (res.status === 401 && !options._retried && !path.startsWith('/auth/login') && !path.startsWith('/auth/refresh')) {
+    const newToken = await refreshAccessToken()
+    if (newToken) {
+      headers.Authorization = `Bearer ${newToken}`
+      res = await fetch(url, { ...options, headers, credentials: 'include', _retried: true })
+    }
+  }
+
+  const contentType = res.headers.get('content-type') || ''
+  const data = contentType.includes('application/json') ? await res.json() : await res.text()
+
+  if (!res.ok) {
+    const message = typeof data === 'object' && data?.error ? data.error : `Request failed (${res.status})`
+    const err = new Error(message)
+    err.status = res.status
+    err.details = data?.details
+    throw err
+  }
+
+  return data
+}

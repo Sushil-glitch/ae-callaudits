@@ -7,9 +7,11 @@ import Drawer from '../../components/Drawer'
 
 export default function AdminAutomation() {
   const { user } = useAuth()
-  const { getStore, toggleAutomation } = useData()
+  const { getStore, toggleAutomation, resyncWorkbook } = useData()
   const { addToast } = useToast()
   const store = getStore()
+  const wbConn = store.workbook?.connection
+  const wbOutbox = store.workbook?.outbox || []
 
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [step, setStep] = useState(1)
@@ -97,6 +99,26 @@ export default function AdminAutomation() {
             </button>
           </div>
         ))}
+      </div>
+
+      <div className="card" style={{ marginBottom: 16 }}>
+        <div className="card-header">
+          <div className="card-title">Company Workbook Integration ({wbConn?.provider || 'mock'})</div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <span className={`badge ${wbConn?.healthStatus === 'healthy' ? 'badge-done' : 'badge-warning'}`}>
+              {wbConn?.healthStatus || 'healthy'}
+            </span>
+            <button className="btn btn-outline btn-xs" onClick={async () => { const r = await resyncWorkbook(); addToast(`Workbook resync processed ${r?.processed || 0} record(s).`, 'success') }}>
+              Resync Now
+            </button>
+          </div>
+        </div>
+        <div style={{ fontSize: 13, color: 'var(--text-secondary)', display: 'flex', gap: 20, flexWrap: 'wrap' }}>
+          <span>Outbox Pending: <strong className="tabular">{wbOutbox.filter(o => o.status === 'PENDING').length}</strong></span>
+          <span>Synced: <strong className="tabular">{wbOutbox.filter(o => o.status === 'SYNCED').length}</strong></span>
+          <span>Failed: <strong className="tabular">{wbOutbox.filter(o => o.status === 'FAILED').length}</strong></span>
+          <span>Last Sync: <strong>{wbConn?.lastSyncedAt ? new Date(wbConn.lastSyncedAt).toLocaleString('en-IN') : 'Never'}</strong></span>
+        </div>
       </div>
 
       <div className="card">

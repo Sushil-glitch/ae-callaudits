@@ -10,8 +10,8 @@ export default function ManagerApprovals() {
 
   const approvals = getPendingApprovals()
 
-  function handleDecision(a, approved) {
-    approveMiss(a.userId, a.slotId, approved, a.date, user.name)
+  async function handleDecision(a, approved) {
+    await approveMiss(a.id, approved)
     addToast(`${approved ? 'Approved' : 'Rejected'} missed slot for ${a.empName}.`, approved ? 'success' : 'info')
   }
 

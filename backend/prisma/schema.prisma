@@ -1,0 +1,587 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum RoleType {
+  EMPLOYEE
+  MANAGER
+  SUPER_ADMIN
+}
+
+enum AuditStatus {
+  UPCOMING
+  OPEN
+  SUBMITTED
+  LATE
+  MISSED
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+}
+
+enum ApprovalType {
+  MISSED_AUDIT
+  AUDIT_CORRECTION
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum SyncStatus {
+  PENDING
+  SYNCED
+  FAILED
+}
+
+model Role {
+  id          String           @id @default(uuid()) @db.Uuid
+  name        RoleType         @unique
+  description String?
+  users       User[]
+  permissions RolePermission[]
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String           @id @default(uuid()) @db.Uuid
+  code        String           @unique
+  description String?
+  roles       RolePermission[]
+  createdAt   DateTime         @default(now()) @map("created_at")
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String     @map("role_id") @db.Uuid
+  permissionId String     @map("permission_id") @db.Uuid
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model Department {
+  id        String    @id @default(uuid()) @db.Uuid
+  name      String    @unique
+  code      String    @unique
+  teams     Team[]
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  @@map("departments")
+}
+
+model Team {
+  id               String       @id @default(uuid()) @db.Uuid
+  name             String
+  departmentId     String?      @map("department_id") @db.Uuid
+  department       Department?  @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  managerId        String?      @map("manager_id") @db.Uuid
+  manager          User?        @relation("TeamManager", fields: [managerId], references: [id], onDelete: SetNull)
+  targetCalls      Int          @default(160) @map("target_calls")
+  targetConversion Int          @default(25) @map("target_conversion")
+  members          TeamMember[]
+  invitations      Invitation[]
+  createdAt        DateTime     @default(now()) @map("created_at")
+  updatedAt        DateTime     @updatedAt @map("updated_at")
+  deletedAt        DateTime?    @map("deleted_at")
+
+  @@index([departmentId])
+  @@index([managerId])
+  @@map("teams")
+}
+
+model User {
+  id                 String              @id @default(uuid()) @db.Uuid
+  username           String              @unique
+  name               String
+  email              String              @unique
+  passwordHash       String              @map("password_hash")
+  roleId             String              @map("role_id") @db.Uuid
+  role               Role                @relation(fields: [roleId], references: [id])
+  avatarColor        String              @default("#2563EB") @map("avatar_color")
+  title              String              @default("Call Auditor")
+  isActive           Boolean             @default(true) @map("is_active")
+  resetTokenHash     String?             @map("reset_token_hash")
+  resetTokenExpires  DateTime?           @map("reset_token_expires")
+  sessions           UserSession[]
+  managedTeams       Team[]              @relation("TeamManager")
+  teamMemberships    TeamMember[]
+  auditSubmissions   AuditSubmission[]
+  revisions          AuditRevision[]
+  approvalRequests   ApprovalRequest[]   @relation("ApprovalRequester")
+  reviewedApprovals  ApprovalRequest[]   @relation("ApprovalReviewer")
+  followups          Followup[]
+  assignedTasks      Task[]              @relation("TaskAssignee")
+  createdTasks       Task[]              @relation("TaskAssigner")
+  taskUpdates        TaskUpdate[]
+  performanceScores  PerformanceScore[]
+  escalations        Escalation[]        @relation("EscalatedUser")
+  createdEscalations Escalation[]        @relation("EscalatedBy")
+  notifications      Notification[]
+  announcements      Announcement[]
+  attachments        Attachment[]
+  activityLogs       ActivityLog[]
+  securityLogs       SecurityLog[]
+  leaveRecords       LeaveRecord[]
+  createdAt          DateTime            @default(now()) @map("created_at")
+  updatedAt          DateTime            @updatedAt @map("updated_at")
+  deletedAt          DateTime?           @map("deleted_at")
+
+  @@index([roleId])
+  @@index([isActive])
+  @@map("users")
+}
+
+model TeamMember {
+  id        String   @id @default(uuid()) @db.Uuid
+  teamId    String   @map("team_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  joinedAt  DateTime @default(now()) @map("joined_at")
+
+  @@unique([teamId, userId])
+  @@index([userId])
+  @@map("team_members")
+}
+
+model UserSession {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokenHash String    @map("refresh_token_hash")
+  userAgent        String?   @map("user_agent")
+  ipAddress        String?   @map("ip_address")
+  expiresAt        DateTime  @map("expires_at")
+  revokedAt        DateTime? @map("revoked_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("user_sessions")
+}
+
+model Invitation {
+  id        String    @id @default(uuid()) @db.Uuid
+  code      String    @unique
+  email     String
+  roleName  RoleType  @default(EMPLOYEE) @map("role_name")
+  teamId    String?   @map("team_id") @db.Uuid
+  team      Team?     @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  invitedBy String?   @map("invited_by") @db.Uuid
+  usedAt    DateTime? @map("used_at")
+  expiresAt DateTime  @map("expires_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@index([email])
+  @@map("invitations")
+}
+
+model AuditSlot {
+  id            String            @id @default(uuid()) @db.Uuid
+  code          String            @unique
+  label         String
+  startTimeIst  String            @map("start_time_ist")
+  deadlineIst   String            @map("deadline_ist")
+  windowMinutes Int               @default(15) @map("window_minutes")
+  sortOrder     Int               @default(0) @map("sort_order")
+  isActive      Boolean           @default(true) @map("is_active")
+  submissions   AuditSubmission[]
+  createdAt     DateTime          @default(now()) @map("created_at")
+  updatedAt     DateTime          @updatedAt @map("updated_at")
+
+  @@map("audit_slots")
+}
+
+model AuditSubmission {
+  id               String            @id @default(uuid()) @db.Uuid
+  userId           String            @map("user_id") @db.Uuid
+  slotId           String            @map("slot_id") @db.Uuid
+  auditDate        String            @map("audit_date")
+  status           AuditStatus       @default(OPEN)
+  missReason       String?           @map("miss_reason")
+  submittedAt      DateTime?         @map("submitted_at")
+  externalRecordId String?           @unique @map("external_record_id")
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  slot             AuditSlot         @relation(fields: [slotId], references: [id])
+  metrics          AuditMetric?
+  revisions        AuditRevision[]
+  approvalRequests ApprovalRequest[]
+  attachments      Attachment[]
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
+
+  @@unique([userId, slotId, auditDate])
+  @@index([auditDate])
+  @@index([status])
+  @@map("audit_submissions")
+}
+
+model AuditMetric {
+  id           String          @id @default(uuid()) @db.Uuid
+  submissionId String          @unique @map("submission_id") @db.Uuid
+  submission   AuditSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  totalCalls   Int             @default(0) @map("total_calls")
+  answered     Int             @default(0)
+  converted    Int             @default(0)
+  unanswered   Int             @default(0)
+  ignored      Int             @default(0)
+  salesPoints  Int             @default(0) @map("sales_points")
+  createdAt    DateTime        @default(now()) @map("created_at")
+  updatedAt    DateTime        @updatedAt @map("updated_at")
+
+  @@map("audit_metrics")
+}
+
+model AuditRevision {
+  id              String          @id @default(uuid()) @db.Uuid
+  submissionId    String          @map("submission_id") @db.Uuid
+  editedById      String          @map("edited_by_id") @db.Uuid
+  previousMetrics Json            @map("previous_metrics")
+  newMetrics      Json            @map("new_metrics")
+  reason          String
+  submission      AuditSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  editedBy        User            @relation(fields: [editedById], references: [id])
+  createdAt       DateTime        @default(now()) @map("created_at")
+
+  @@index([submissionId])
+  @@map("audit_revisions")
+}
+
+model ApprovalRequest {
+  id              String          @id @default(uuid()) @db.Uuid
+  submissionId    String          @map("submission_id") @db.Uuid
+  requesterId     String          @map("requester_id") @db.Uuid
+  reviewerId      String?         @map("reviewer_id") @db.Uuid
+  type            ApprovalType
+  status          ApprovalStatus  @default(PENDING)
+  reason          String
+  proposedMetrics Json?           @map("proposed_metrics")
+  reviewNote      String?         @map("review_note")
+  reviewedAt      DateTime?       @map("reviewed_at")
+  submission      AuditSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  requester       User            @relation("ApprovalRequester", fields: [requesterId], references: [id])
+  reviewer        User?           @relation("ApprovalReviewer", fields: [reviewerId], references: [id])
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+
+  @@index([status])
+  @@index([requesterId])
+  @@map("approval_requests")
+}
+
+model Followup {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  followupDate     String    @map("followup_date")
+  contact          String
+  phone            String?
+  notes            String?
+  status           String    @default("Pending")
+  externalRecordId String?   @unique @map("external_record_id")
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+  deletedAt        DateTime? @map("deleted_at")
+
+  @@index([userId, followupDate])
+  @@map("followups")
+}
+
+model Task {
+  id               String       @id @default(uuid()) @db.Uuid
+  assigneeId       String       @map("assignee_id") @db.Uuid
+  assignerId       String       @map("assigner_id") @db.Uuid
+  title            String
+  description      String?
+  priority         String       @default("Medium")
+  dueDate          String       @map("due_date")
+  status           String       @default("Pending")
+  externalRecordId String?      @unique @map("external_record_id")
+  assignee         User         @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: Cascade)
+  assigner         User         @relation("TaskAssigner", fields: [assignerId], references: [id])
+  updates          TaskUpdate[]
+  attachments      Attachment[]
+  createdAt        DateTime     @default(now()) @map("created_at")
+  updatedAt        DateTime     @updatedAt @map("updated_at")
+  deletedAt        DateTime?    @map("deleted_at")
+
+  @@index([assigneeId, status])
+  @@map("tasks")
+}
+
+model TaskUpdate {
+  id        String   @id @default(uuid()) @db.Uuid
+  taskId    String   @map("task_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  status    String
+  comment   String?
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id])
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([taskId])
+  @@map("task_updates")
+}
+
+model KpiConfiguration {
+  id                String   @id @default(uuid()) @db.Uuid
+  name              String   @unique
+  dailyCallTarget   Int      @default(160) @map("daily_call_target")
+  minPickRate       Int      @default(65) @map("min_pick_rate")
+  minConversionRate Int      @default(25) @map("min_conversion_rate")
+  weights           Json     @default("{}")
+  isActive          Boolean  @default(true) @map("is_active")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  @@map("kpi_configurations")
+}
+
+model PerformanceScore {
+  id               String   @id @default(uuid()) @db.Uuid
+  userId           String   @map("user_id") @db.Uuid
+  periodDate       String   @map("period_date")
+  score            Float    @default(0)
+  compliancePct    Float    @default(0) @map("compliance_pct")
+  pickRatePct      Float    @default(0) @map("pick_rate_pct")
+  conversionPct    Float    @default(0) @map("conversion_pct")
+  externalRecordId String?  @unique @map("external_record_id")
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  @@unique([userId, periodDate])
+  @@map("performance_scores")
+}
+
+model Escalation {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  escalatedById    String    @map("escalated_by_id") @db.Uuid
+  reason           String
+  status           String    @default("Open")
+  resolutionNote   String?   @map("resolution_note")
+  resolvedAt       DateTime? @map("resolved_at")
+  externalRecordId String?   @unique @map("external_record_id")
+  user             User      @relation("EscalatedUser", fields: [userId], references: [id], onDelete: Cascade)
+  escalatedBy      User      @relation("EscalatedBy", fields: [escalatedById], references: [id])
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  @@index([status])
+  @@index([userId])
+  @@map("escalations")
+}
+
+model Notification {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  title     String
+  message   String
+  type      String    @default("info")
+  readAt    DateTime? @map("read_at")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@index([userId, readAt])
+  @@map("notifications")
+}
+
+model Announcement {
+  id        String    @id @default(uuid()) @db.Uuid
+  authorId  String    @map("author_id") @db.Uuid
+  title     String
+  body      String
+  audience  String    @default("all")
+  author    User      @relation(fields: [authorId], references: [id])
+  createdAt DateTime  @default(now()) @map("created_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  @@map("announcements")
+}
+
+model Attachment {
+  id           String           @id @default(uuid()) @db.Uuid
+  uploaderId   String           @map("uploader_id") @db.Uuid
+  submissionId String?          @map("submission_id") @db.Uuid
+  taskId       String?          @map("task_id") @db.Uuid
+  objectKey    String           @unique @map("object_key")
+  fileName     String           @map("file_name")
+  mimeType     String           @map("mime_type")
+  sizeBytes    Int              @map("size_bytes")
+  uploader     User             @relation(fields: [uploaderId], references: [id])
+  submission   AuditSubmission? @relation(fields: [submissionId], references: [id], onDelete: SetNull)
+  task         Task?            @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  createdAt    DateTime         @default(now()) @map("created_at")
+  deletedAt    DateTime?        @map("deleted_at")
+
+  @@index([uploaderId])
+  @@map("attachments")
+}
+
+model ActivityLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String?  @map("user_id") @db.Uuid
+  actorName String   @map("actor_name")
+  role      String
+  action    String
+  metadata  Json?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("activity_logs")
+}
+
+model SecurityLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String?  @map("user_id") @db.Uuid
+  event     String
+  ipAddress String?  @map("ip_address")
+  userAgent String?  @map("user_agent")
+  success   Boolean  @default(true)
+  details   Json?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([event, createdAt])
+  @@map("security_logs")
+}
+
+model Holiday {
+  id        String   @id @default(uuid()) @db.Uuid
+  date      String   @unique
+  name      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("holidays")
+}
+
+model LeaveRecord {
+  id        String         @id @default(uuid()) @db.Uuid
+  userId    String         @map("user_id") @db.Uuid
+  startDate String         @map("start_date")
+  endDate   String         @map("end_date")
+  reason    String
+  status    ApprovalStatus @default(PENDING)
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime       @default(now()) @map("created_at")
+
+  @@index([userId, startDate, endDate])
+  @@map("leave_records")
+}
+
+model AutomationRule {
+  id          String         @id @default(uuid()) @db.Uuid
+  name        String
+  jobKey      String         @unique @map("job_key")
+  cronExpr    String         @map("cron_expr")
+  config      Json           @default("{}")
+  isEnabled   Boolean        @default(true) @map("is_enabled")
+  lastRunAt   DateTime?      @map("last_run_at")
+  lockedUntil DateTime?      @map("locked_until")
+  executions  JobExecution[]
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+
+  @@map("automation_rules")
+}
+
+model JobExecution {
+  id          String         @id @default(uuid()) @db.Uuid
+  ruleId      String         @map("rule_id") @db.Uuid
+  idempotency String         @unique
+  status      String
+  attempts    Int            @default(1)
+  error       String?
+  startedAt   DateTime       @default(now()) @map("started_at")
+  finishedAt  DateTime?      @map("finished_at")
+  rule        AutomationRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+
+  @@index([ruleId, startedAt])
+  @@map("job_executions")
+}
+
+model WorkbookConnection {
+  id           String                 @id @default(uuid()) @db.Uuid
+  provider     String                 @default("mock")
+  endpointUrl  String?                @map("endpoint_url")
+  isEnabled    Boolean                @default(true) @map("is_enabled")
+  healthStatus String                 @default("healthy") @map("health_status")
+  lastSyncedAt DateTime?              @map("last_synced_at")
+  mappings     WorkbookFieldMapping[]
+  createdAt    DateTime               @default(now()) @map("created_at")
+  updatedAt    DateTime               @updatedAt @map("updated_at")
+
+  @@map("workbook_connections")
+}
+
+model WorkbookFieldMapping {
+  id           String             @id @default(uuid()) @db.Uuid
+  connectionId String             @map("connection_id") @db.Uuid
+  entityType   String             @map("entity_type")
+  sourceField  String             @map("source_field")
+  targetField  String             @map("target_field")
+  connection   WorkbookConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+
+  @@unique([connectionId, entityType, sourceField])
+  @@map("workbook_field_mappings")
+}
+
+model SyncOutbox {
+  id            String     @id @default(uuid()) @db.Uuid
+  entityType    String     @map("entity_type")
+  entityId      String     @map("entity_id")
+  eventType     String     @map("event_type")
+  payload       Json
+  status        SyncStatus @default(PENDING)
+  attempts      Int        @default(0)
+  nextAttemptAt DateTime   @default(now()) @map("next_attempt_at")
+  lastError     String?    @map("last_error")
+  logs          SyncLog[]
+  createdAt     DateTime   @default(now()) @map("created_at")
+  updatedAt     DateTime   @updatedAt @map("updated_at")
+
+  @@index([status, nextAttemptAt])
+  @@map("sync_outbox")
+}
+
+model SyncLog {
+  id        String     @id @default(uuid()) @db.Uuid
+  outboxId  String     @map("outbox_id") @db.Uuid
+  status    SyncStatus
+  message   String?
+  outbox    SyncOutbox @relation(fields: [outboxId], references: [id], onDelete: Cascade)
+  createdAt DateTime   @default(now()) @map("created_at")
+
+  @@index([outboxId])
+  @@map("sync_logs")
+}
+
+model OrganizationSettings {
+  id              Int      @id @default(1)
+  companyName     String   @default("AuditFlow Corp") @map("company_name")
+  timezone        String   @default("Asia/Kolkata")
+  digestTimeIst   String   @default("20:00") @map("digest_time_ist")
+  graceMinutes    Int      @default(15) @map("grace_minutes")
+  autoEscalateCnt Int      @default(2) @map("auto_escalate_cnt")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@map("organization_settings")
+}

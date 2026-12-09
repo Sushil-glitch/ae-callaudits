@@ -37,8 +37,8 @@ export default function ManagerDashboard() {
     addToast(`Alert notification sent to ${name}.`, 'info')
   }
 
-  function handleApproval(a, approved) {
-    approveMiss(a.userId, a.slotId, approved, a.date, user.name)
+  async function handleApproval(a, approved) {
+    await approveMiss(a.id, approved)
     addToast(`${approved ? 'Approved' : 'Rejected'} missed slot for ${a.empName}.`, approved ? 'success' : 'info')
   }
 

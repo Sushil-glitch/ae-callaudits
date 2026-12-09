@@ -1,0 +1,237 @@
+const express = require('express')
+const { z } = require('zod')
+const prisma = require('../../lib/prisma')
+const { validate } = require('../../middleware/validate')
+const { requireAuth, requireRole, assertManagerCanAccessUser } = require('../../middleware/auth')
+const { getIstDateString } = require('../../utils/time')
+const { enqueueSyncEvent, recordActivity } = require('../../services/outbox')
+
+const followupsRouter = express.Router()
+const tasksRouter = express.Router()
+const escalationsRouter = express.Router()
+const notificationsRouter = express.Router()
+const announcementsRouter = express.Router()
+
+// --- FOLLOW-UPS ---
+followupsRouter.get('/', requireAuth, async (req, res) => {
+  const where = { deletedAt: null }
+  if (req.user.role === 'EMPLOYEE') {
+    where.userId = req.user.id
+  } else if (req.user.role === 'MANAGER') {
+    const members = await prisma.teamMember.findMany({
+      where: { teamId: { in: req.user.managedTeamIds.length ? req.user.managedTeamIds : ['00000000-0000-0000-0000-000000000000'] } },
+      select: { userId: true },
+    })
+    where.userId = { in: members.map(m => m.userId) }
+  }
+  const followups = await prisma.followup.findMany({
+    where,
+    include: { user: { select: { id: true, name: true, avatarColor: true } } },
+    orderBy: { createdAt: 'desc' },
+  })
+  res.json({ followups })
+})
+
+followupsRouter.post('/', requireAuth, validate(z.object({
+  contact: z.string().min(1).max(120),
+  phone: z.string().max(30).optional(),
+  notes: z.string().max(500).optional(),
+  followupDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+})), async (req, res) => {
+  const followup = await prisma.$transaction(async (tx) => {
+    const f = await tx.followup.create({
+      data: {
+        userId: req.user.id,
+        followupDate: req.body.followupDate || getIstDateString(),
+        contact: req.body.contact.trim(),
+        phone: req.body.phone?.trim() || '',
+        notes: req.body.notes?.trim() || '',
+      },
+    })
+    await enqueueSyncEvent(tx, 'Followup', f.id, 'FOLLOWUP_CREATED', f)
+    await recordActivity(tx, req.user, `Added follow-up for ${f.contact}`)
+    return f
+  })
+  res.status(201).json({ followup })
+})
+
+followupsRouter.patch('/:id', requireAuth, async (req, res) => {
+  const existing = await prisma.followup.findUnique({ where: { id: req.params.id } })
+  if (!existing || existing.deletedAt) return res.status(404).json({ error: 'Not found' })
+  if (req.user.role === 'EMPLOYEE' && existing.userId !== req.user.id) return res.status(403).json({ error: 'Forbidden' })
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const f = await tx.followup.update({ where: { id: existing.id }, data: { status: req.body.status || 'Completed' } })
+    await enqueueSyncEvent(tx, 'Followup', f.id, 'FOLLOWUP_UPDATED', f)
+    return f
+  })
+  res.json({ followup: updated })
+})
+
+followupsRouter.delete('/:id', requireAuth, async (req, res) => {
+  const existing = await prisma.followup.findUnique({ where: { id: req.params.id } })
+  if (!existing || existing.deletedAt) return res.status(404).json({ error: 'Not found' })
+  if (req.user.role === 'EMPLOYEE' && existing.userId !== req.user.id) return res.status(403).json({ error: 'Forbidden' })
+
+  await prisma.followup.update({ where: { id: existing.id }, data: { deletedAt: new Date() } })
+  res.json({ success: true })
+})
+
+// --- TASKS ---
+tasksRouter.get('/', requireAuth, async (req, res) => {
+  const where = { deletedAt: null }
+  if (req.user.role === 'EMPLOYEE') {
+    where.assigneeId = req.user.id
+  } else if (req.user.role === 'MANAGER') {
+    const members = await prisma.teamMember.findMany({
+      where: { teamId: { in: req.user.managedTeamIds.length ? req.user.managedTeamIds : ['00000000-0000-0000-0000-000000000000'] } },
+      select: { userId: true },
+    })
+    where.assigneeId = { in: members.map(m => m.userId) }
+  }
+  const tasks = await prisma.task.findMany({
+    where,
+    include: { assignee: { select: { id: true, name: true } }, assigner: { select: { id: true, name: true } }, updates: true },
+    orderBy: { createdAt: 'desc' },
+  })
+  res.json({ tasks })
+})
+
+tasksRouter.post('/', requireAuth, requireRole('MANAGER', 'SUPER_ADMIN'), validate(z.object({
+  assigneeId: z.string().uuid(),
+  title: z.string().min(2).max(200),
+  description: z.string().max(1000).optional(),
+  priority: z.enum(['High', 'Medium', 'Low']).default('Medium'),
+  dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+})), async (req, res) => {
+  if (!(await assertManagerCanAccessUser(req.user, req.body.assigneeId))) {
+    return res.status(403).json({ error: 'Forbidden: cannot assign tasks outside your team' })
+  }
+  const task = await prisma.$transaction(async (tx) => {
+    const t = await tx.task.create({
+      data: { ...req.body, assignerId: req.user.id },
+    })
+    await tx.notification.create({
+      data: { userId: t.assigneeId, title: 'New Task Assigned', message: `${req.user.name} assigned: ${t.title}`, type: 'info' },
+    })
+    await enqueueSyncEvent(tx, 'Task', t.id, 'TASK_ASSIGNED', t)
+    await recordActivity(tx, req.user, `Assigned task "${t.title}"`)
+    return t
+  })
+  req.app.get('io')?.to(`user:${task.assigneeId}`).emit('task:assigned', task)
+  res.status(201).json({ task })
+})
+
+tasksRouter.patch('/:id/status', requireAuth, validate(z.object({
+  status: z.enum(['Pending', 'In Progress', 'Completed']),
+  comment: z.string().max(400).optional(),
+})), async (req, res) => {
+  const task = await prisma.task.findUnique({ where: { id: req.params.id } })
+  if (!task || task.deletedAt) return res.status(404).json({ error: 'Task not found' })
+  if (req.user.role === 'EMPLOYEE' && task.assigneeId !== req.user.id) return res.status(403).json({ error: 'Forbidden' })
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const t = await tx.task.update({ where: { id: task.id }, data: { status: req.body.status } })
+    await tx.taskUpdate.create({
+      data: { taskId: t.id, userId: req.user.id, status: req.body.status, comment: req.body.comment || null },
+    })
+    await enqueueSyncEvent(tx, 'Task', t.id, 'TASK_STATUS_UPDATED', t)
+    return t
+  })
+  res.json({ task: updated })
+})
+
+// --- ESCALATIONS ---
+escalationsRouter.get('/', requireAuth, requireRole('MANAGER', 'SUPER_ADMIN'), async (req, res) => {
+  const where = {}
+  if (req.user.role === 'MANAGER') where.escalatedById = req.user.id
+  const escalations = await prisma.escalation.findMany({
+    where,
+    include: { user: { select: { id: true, name: true } }, escalatedBy: { select: { id: true, name: true } } },
+    orderBy: { createdAt: 'desc' },
+  })
+  res.json({ escalations })
+})
+
+escalationsRouter.post('/', requireAuth, requireRole('MANAGER', 'SUPER_ADMIN'), validate(z.object({
+  userId: z.string().uuid(),
+  reason: z.string().min(5).max(500),
+})), async (req, res) => {
+  if (!(await assertManagerCanAccessUser(req.user, req.body.userId))) {
+    return res.status(403).json({ error: 'Forbidden: employee not in your team' })
+  }
+  const emp = await prisma.user.findUnique({ where: { id: req.body.userId } })
+  if (!emp) return res.status(404).json({ error: 'Employee not found' })
+
+  const escalation = await prisma.$transaction(async (tx) => {
+    const e = await tx.escalation.create({
+      data: { userId: emp.id, employeeName: emp.name, escalatedById: req.user.id, reason: req.body.reason.trim() },
+    })
+    await enqueueSyncEvent(tx, 'Escalation', e.id, 'ESCALATION_CREATED', e)
+    await recordActivity(tx, req.user, `Escalated ${emp.name}`)
+    return e
+  })
+  req.app.get('io')?.emit('escalation:updated', escalation)
+  res.status(201).json({ escalation })
+})
+
+escalationsRouter.post('/:id/resolve', requireAuth, requireRole('SUPER_ADMIN'), validate(z.object({
+  resolutionNote: z.string().min(3).max(500),
+})), async (req, res) => {
+  const escalation = await prisma.$transaction(async (tx) => {
+    const e = await tx.escalation.update({
+      where: { id: req.params.id },
+      data: { status: 'Resolved', resolutionNote: req.body.resolutionNote.trim(), resolvedAt: new Date() },
+    })
+    await enqueueSyncEvent(tx, 'Escalation', e.id, 'ESCALATION_RESOLVED', e)
+    await recordActivity(tx, req.user, `Resolved escalation ${e.id}`)
+    return e
+  })
+  req.app.get('io')?.emit('escalation:updated', escalation)
+  res.json({ escalation })
+})
+
+// --- NOTIFICATIONS ---
+notificationsRouter.get('/', requireAuth, async (req, res) => {
+  const notifications = await prisma.notification.findMany({
+    where: { userId: req.user.id },
+    orderBy: { createdAt: 'desc' },
+    take: 50,
+  })
+  res.json({ notifications })
+})
+
+notificationsRouter.patch('/:id/read', requireAuth, async (req, res) => {
+  await prisma.notification.updateMany({ where: { id: req.params.id, userId: req.user.id }, data: { readAt: new Date() } })
+  res.json({ success: true })
+})
+
+notificationsRouter.post('/read-all', requireAuth, async (req, res) => {
+  await prisma.notification.updateMany({ where: { userId: req.user.id, readAt: null }, data: { readAt: new Date() } })
+  res.json({ success: true })
+})
+
+// --- ANNOUNCEMENTS ---
+announcementsRouter.get('/', requireAuth, async (_req, res) => {
+  const announcements = await prisma.announcement.findMany({
+    where: { deletedAt: null },
+    include: { author: { select: { id: true, name: true } } },
+    orderBy: { createdAt: 'desc' },
+  })
+  res.json({ announcements })
+})
+
+announcementsRouter.post('/', requireAuth, requireRole('MANAGER', 'SUPER_ADMIN'), validate(z.object({
+  title: z.string().min(2).max(150),
+  body: z.string().min(2).max(2000),
+  audience: z.enum(['all', 'EMPLOYEE', 'MANAGER']).default('all'),
+})), async (req, res) => {
+  const announcement = await prisma.$transaction(async (tx) => {
+    const a = await tx.announcement.create({ data: { ...req.body, authorId: req.user.id } })
+    await recordActivity(tx, req.user, `Published announcement: ${a.title}`)
+    return a
+  })
+  res.status(201).json({ announcement })
+})
+
+module.exports = { followupsRouter, tasksRouter, escalationsRouter, notificationsRouter, announcementsRouter }

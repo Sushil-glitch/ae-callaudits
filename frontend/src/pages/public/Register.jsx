@@ -1,14 +1,13 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { UserPlus, ArrowLeft, CheckCircle2, Eye, EyeOff } from 'lucide-react'
+import { UserPlus, ArrowLeft, Eye, EyeOff } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
-import { useData } from '../../context/DataContext'
 import { useToast } from '../../context/ToastContext'
 
 function getPasswordStrength(pw) {
   let score = 0
-  if (pw.length >= 6) score++
-  if (pw.length >= 10) score++
+  if (pw.length >= 8) score++
+  if (pw.length >= 12) score++
   if (/[A-Z]/.test(pw) && /[0-9]/.test(pw)) score++
   if (/[^A-Za-z0-9]/.test(pw)) score++
   return score
@@ -22,40 +21,37 @@ export default function Register() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPass, setShowPass] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
 
   const { registerWithInvite } = useAuth()
-  const { getStore } = useData()
   const { addToast } = useToast()
   const navigate = useNavigate()
 
-  const store = getStore()
-  const matchedInvite = store.invites.find(
-    i => i.code.toUpperCase() === inviteCode.trim().toUpperCase() && !i.used
-  )
-  const matchedTeam = matchedInvite ? store.teams.find(t => t.id === matchedInvite.teamId) : null
   const strength = getPasswordStrength(password)
   const strengthClass = strength <= 1 ? 'weak' : strength === 2 ? 'fair' : strength === 3 ? 'good' : 'strong'
+  const codeValidFormat = inviteCode.trim().length >= 6
 
   function handleNextStep(e) {
     e.preventDefault()
-    if (!matchedInvite) {
-      addToast('Enter a valid unused invitation code to continue.', 'warning')
+    if (!codeValidFormat) {
+      addToast('Enter a valid invitation code to continue.', 'warning')
       return
     }
-    if (!email) setEmail(matchedInvite.email || '')
     setStep(2)
   }
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault()
-    if (!name.trim() || !username.trim() || !password) {
-      addToast('All required fields must be filled.', 'warning')
+    if (!name.trim() || !username.trim() || password.length < 8) {
+      addToast('Name, username, and an 8+ character password are required.', 'warning')
       return
     }
-    const res = registerWithInvite({ inviteCode, name, username, email, password })
+    setSubmitting(true)
+    const res = await registerWithInvite({ inviteCode, name, username, email: email || undefined, password })
+    setSubmitting(false)
     if (res.success) {
-      addToast(`Account created for ${res.user.name} (${res.user.role}).`, 'success')
-      navigate(res.user.role === 'manager' ? '/manager' : '/employee')
+      addToast(`Account created for ${res.user.name}. Please sign in.`, 'success')
+      navigate('/login')
     } else {
       addToast(res.error || 'Registration failed.', 'error')
     }
@@ -76,11 +72,10 @@ export default function Register() {
           </div>
           <h1 style={{ fontSize: 22, fontWeight: 800 }}>Invitation Sign Up</h1>
           <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 4 }}>
-            Step {step} of 2 &mdash; {step === 1 ? 'Verify Invitation' : 'Account Details'}
+            Step {step} of 2 &mdash; {step === 1 ? 'Enter Invitation Code' : 'Account Details'}
           </p>
         </div>
 
-        {/* 2-Step Progress Stepper */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 20 }}>
           <div style={{ height: 4, borderRadius: 2, background: 'var(--primary)' }} />
           <div style={{ height: 4, borderRadius: 2, background: step === 2 ? 'var(--primary)' : 'var(--border)' }} />
@@ -92,26 +87,14 @@ export default function Register() {
               <label className="field-label" htmlFor="invite-code">Invitation Code</label>
               <input
                 id="invite-code"
-                placeholder="e.g. INV-EMP-2026"
+                placeholder="e.g. INV-EMP-A1B2C3"
                 value={inviteCode}
                 onChange={e => setInviteCode(e.target.value.toUpperCase())}
               />
               <span className="field-hint">Ask your Super Admin to generate an invitation code under Users &amp; Teams.</span>
             </div>
 
-            {matchedInvite && (
-              <div style={{ padding: 14, borderRadius: 10, background: 'var(--success-bg)', border: '1px solid var(--success-border)', marginBottom: 16 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--success)', fontWeight: 700, fontSize: 13 }}>
-                  <CheckCircle2 size={16} /> Valid Invitation Verified
-                </div>
-                <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 6 }}>
-                  Organization: <strong>{store.config.companyName}</strong><br />
-                  Assigned Role: <strong style={{ textTransform: 'capitalize' }}>{matchedInvite.role}</strong> &middot; Team: <strong>{matchedTeam?.name || 'Default'}</strong>
-                </div>
-              </div>
-            )}
-
-            <button type="submit" className="btn btn-primary btn-block" disabled={!matchedInvite}>
+            <button type="submit" className="btn btn-primary btn-block" disabled={!codeValidFormat}>
               Continue to Details
             </button>
           </form>
@@ -127,12 +110,12 @@ export default function Register() {
                 <input placeholder="janedoe" value={username} onChange={e => setUsername(e.target.value)} />
               </div>
               <div className="field-group">
-                <label className="field-label">Email</label>
+                <label className="field-label">Email (optional if on invite)</label>
                 <input type="email" placeholder="jane@auditflow.io" value={email} onChange={e => setEmail(e.target.value)} />
               </div>
             </div>
             <div className="field-group">
-              <label className="field-label">Password (min 6 chars)</label>
+              <label className="field-label">Password (min 8 chars)</label>
               <div className="input-wrap">
                 <input
                   type={showPass ? 'text' : 'password'}
@@ -153,7 +136,9 @@ export default function Register() {
 
             <div style={{ display: 'flex', gap: 10 }}>
               <button type="button" className="btn btn-outline" onClick={() => setStep(1)}>Back</button>
-              <button type="submit" className="btn btn-primary" style={{ flex: 1 }}>Create Account</button>
+              <button type="submit" className="btn btn-primary" style={{ flex: 1 }} disabled={submitting}>
+                {submitting ? 'Creating Account...' : 'Create Account'}
+              </button>
             </div>
           </form>
         )}

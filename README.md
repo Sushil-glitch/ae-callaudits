@@ -1,62 +1,51 @@
-# AuditFlow — Call Audit Management System
+# AuditFlow — Enterprise Call Audit Management
 
-A React + Express application for managing daily call audits across teams.
+Full-stack React + Vite (`frontend/`) and Node.js + Express + Prisma + Neon PostgreSQL (`backend/`) application.
 
-## Quick Start
+## Local Development
 
+### 1. Backend (`backend/`)
 ```bash
-# Install frontend dependencies
+cd backend
+cp .env.example .env
+# Set DATABASE_URL, DIRECT_URL, JWT_ACCESS_SECRET, JWT_REFRESH_SECRET, FRONTEND_URL
 npm install
-
-# Install backend dependencies
-cd server && npm install && cd ..
-
-# Run both frontend + backend
-npm run dev:all
+npx prisma migrate dev
+npx prisma db seed
+npm run dev
 ```
 
-Frontend: http://localhost:3000  
-Backend: http://localhost:5000
-
-## Demo Credentials
-
-| Role | Username | Password |
-|------|----------|----------|
-| Manager | tejas | manager123 |
-| Employee | sushil | emp123 |
-| Employee | teja | emp123 |
-| Super Admin | admin | admin123 |
-
-## Features
-
-- **Employee Dashboard**: Submit audit data for 4 daily time slots, track follow-ups
-- **Manager Dashboard**: Overview, team detail, follow-ups tracking, missed slot approvals
-- **Super Admin**: Escalation center for underperforming employees
-- **Quick Login**: One-click demo login cards
-- **Seed Data**: Pre-loaded demo data for presentations
-
-## Tech Stack
-
-- React 18 + Vite
-- React Router v6
-- Context API (Auth, Data, Toast)
-- Lucide React icons
-- Express.js backend
-- localStorage persistence
-
-## Project Structure
-
+### 2. Frontend (`frontend/`)
+```bash
+cd frontend
+npm install
+npm run dev
 ```
-AuditFlow-React/
-├── src/
-│   ├── components/     # Reusable UI components
-│   ├── pages/          # Dashboard pages
-│   ├── context/        # Auth, Data, Toast providers
-│   ├── config/         # Environment config
-│   ├── data/           # Seed/demo data
-│   └── utils/          # Helper functions
-├── server/
-│   ├── routes/         # Express API routes
-│   └── index.js        # Server entry
-└── public/
+
+### 3. Run Tests & Builds
+```bash
+# Backend integration & unit tests
+cd backend && npm test
+
+# Frontend production build
+cd frontend && npm run build
 ```
+
+## Deployment
+
+### Backend on Render
+1. Connect this GitHub repository to Render (Blueprint `render.yaml` or Web Service with Root Directory `backend`).
+2. Build Command: `npm install && npx prisma generate && npx prisma migrate deploy`
+3. Start Command: `npm start`
+4. Set environment variables: `DATABASE_URL`, `DIRECT_URL`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `FRONTEND_URL=https://<your-vercel-app>.vercel.app`, `TZ=Asia/Kolkata`.
+5. Health / Readiness endpoints: `/api/v1/health`, `/api/v1/ready`.
+
+### Frontend on Vercel
+1. Import repository in Vercel with Root Directory `frontend`.
+2. Framework Preset: `Vite` (Build Command `npm run build`, Output Directory `dist`).
+3. Set Environment Variable: `VITE_API_URL=https://<your-render-service>.onrender.com/api/v1`.
+4. `frontend/vercel.json` handles SPA client-side routing rewrites.
+
+### Database Backup & Recovery (Neon)
+- Neon provides point-in-time recovery (PITR) and instant copy-on-write branches.
+- Always use `DIRECT_URL` (non-pooler) for `npx prisma migrate deploy` and `pg_dump`.
