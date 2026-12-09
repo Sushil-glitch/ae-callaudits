@@ -136,7 +136,9 @@ export function DataProvider({ children }) {
   useEffect(() => {
     const token = getAccessToken()
     if (!user || !token) return
-    const socket = io('/', { auth: { token }, withCredentials: true })
+    const apiUrl = import.meta.env.VITE_API_URL
+    const socketUrl = apiUrl && apiUrl.startsWith('http') ? new URL(apiUrl).origin : '/'
+    const socket = io(socketUrl, { auth: { token }, withCredentials: true })
     const refreshEvents = ['audit:submitted', 'approval:reviewed', 'task:assigned', 'escalation:updated', 'workbook:synced']
     refreshEvents.forEach(ev => socket.on(ev, () => syncFromApi()))
     return () => socket.disconnect()
