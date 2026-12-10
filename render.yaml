@@ -21,3 +21,9 @@ services:
         generateValue: true
       - key: FRONTEND_URL
         sync: false
+      - key: WORKBOOK_PROVIDER
+        sync: false
+      - key: WORKBOOK_API_URL
+        sync: false
+      - key: WORKBOOK_API_TOKEN
+        sync: false

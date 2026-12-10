@@ -6,7 +6,8 @@ const { getSignedUrl } = require('@aws-sdk/s3-request-presigner')
 const prisma = require('../../lib/prisma')
 const { validate } = require('../../middleware/validate')
 const { requireAuth, requireRole } = require('../../middleware/auth')
-const { getWorkbookAdapter, processPendingOutbox } = require('../../services/workbookAdapter')
+const { getWorkbookAdapter, ensureWorkbookConnectionSynced, syncAllFromWorkbook, processPendingOutbox } = require('../../services/workbookAdapter')
+const { getIstDateString } = require('../../utils/time')
 const { runAutomationTick } = require('../../services/automationEngine')
 
 const filesRouter = express.Router()
@@ -117,14 +118,57 @@ filesRouter.delete('/:id', requireAuth, async (req, res) => {
 })
 
 // --- WORKBOOK INTEGRATION ---
-workbookRouter.get('/', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER'), async (_req, res) => {
-  const [connection, mappings, outbox, logs] = await Promise.all([
-    prisma.workbookConnection.findFirst(),
+workbookRouter.get('/', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER'), async (req, res) => {
+  const date = req.query.date || getIstDateString()
+  const [connection, mappings, outbox, logs, snapshot] = await Promise.all([
+    ensureWorkbookConnectionSynced(),
     prisma.workbookFieldMapping.findMany(),
     prisma.syncOutbox.findMany({ orderBy: { createdAt: 'desc' }, take: 25 }),
     prisma.syncLog.findMany({ orderBy: { createdAt: 'desc' }, take: 25 }),
+    prisma.workbookSyncSnapshot.findUnique({ where: { syncDate: date } }),
   ])
-  res.json({ connection, mappings, outbox, logs })
+  res.json({ connection, mappings, outbox, logs, snapshot })
+})
+
+workbookRouter.get('/synced', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER'), async (req, res) => {
+  try {
+    const date = (req.query.date || getIstDateString()).slice(0, 10)
+    let snapshot = await prisma.workbookSyncSnapshot.findUnique({ where: { syncDate: date } })
+    if (!snapshot && (process.env.WORKBOOK_PROVIDER || 'mock') === 'external') {
+      const result = await syncAllFromWorkbook(date, req.user.name, req.app.get('io'))
+      snapshot = result.snapshot
+    }
+    res.json({ date, snapshot: snapshot || null })
+  } catch (err) {
+    res.status(502).json({ error: err.message })
+  }
+})
+
+workbookRouter.post('/sync', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER'), async (req, res) => {
+  try {
+    const date = (req.body?.date || req.query.date || getIstDateString()).slice(0, 10)
+    const [inbound, outbound] = await Promise.all([
+      syncAllFromWorkbook(date, req.user.name, req.app.get('io')),
+      processPendingOutbox(req.app.get('io')),
+    ])
+    await prisma.activityLog.create({
+      data: {
+        userId: req.user.id,
+        actorName: req.user.name,
+        role: req.user.role,
+        action: `Synced WorkBook data for ${date} (${inbound.snapshot?.counts?.usersCount || 0} users, ${inbound.snapshot?.counts?.teamsCount || 0} teams, ${inbound.snapshot?.counts?.tasksCount || 0} tasks)`,
+      },
+    }).catch(() => {})
+    res.json({
+      success: true,
+      date,
+      snapshot: inbound.snapshot,
+      orgSync: inbound.orgSync,
+      outboxProcessed: outbound.processed || 0,
+    })
+  } catch (err) {
+    res.status(502).json({ error: err.message })
+  }
 })
 
 workbookRouter.get('/health', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER'), async (_req, res) => {
@@ -143,35 +187,43 @@ workbookRouter.get('/remote', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER')
     if (!adapter.fetchUsers) {
       return res.json({ provider: 'mock', usersCount: 0, teamsCount: 0, workbooksCount: 0, salepoint: null })
     }
-    const date = req.query.date || new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
-    const [users, teams, workbooks, salepoint, reports] = await Promise.all([
-      adapter.fetchUsers(),
-      adapter.fetchTeams(),
-      adapter.fetchWorkbooks(),
-      adapter.fetchSalepoint(date).catch(() => null),
-      adapter.fetchReports(date, true).catch(() => null),
-    ])
+    const date = req.query.date || getIstDateString()
+    const { snapshot } = await syncAllFromWorkbook(date, req.user.name, req.app.get('io'))
     res.json({
       provider: 'external',
       date,
-      usersCount: users.count ?? (users.data || []).length,
-      teamsCount: (teams.data || []).length,
-      workbooksCount: (workbooks.data || []).length,
-      reportsCount: reports?.count ?? (reports?.data || []).length,
-      salepoint: salepoint?.data || salepoint || null,
+      usersCount: snapshot.counts?.usersCount ?? 0,
+      teamsCount: snapshot.counts?.teamsCount ?? 0,
+      workbooksCount: snapshot.counts?.workbooksCount ?? 0,
+      reportsCount: snapshot.counts?.reportsSubmitted ?? 0,
+      tasksCount: snapshot.counts?.tasksCount ?? 0,
+      salepoint: snapshot.salepoint || null,
     })
   } catch (err) {
     res.status(502).json({ error: err.message })
   }
 })
 
-workbookRouter.post('/resync', requireAuth, requireRole('SUPER_ADMIN'), async (req, res) => {
-  await prisma.syncOutbox.updateMany({
-    where: { status: 'FAILED' },
-    data: { status: 'PENDING', nextAttemptAt: new Date() },
-  })
-  const result = await processPendingOutbox(req.app.get('io'))
-  res.json({ success: true, ...result })
+workbookRouter.post('/resync', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER'), async (req, res) => {
+  try {
+    const date = (req.body?.date || getIstDateString()).slice(0, 10)
+    await prisma.syncOutbox.updateMany({
+      where: { status: 'FAILED' },
+      data: { status: 'PENDING', nextAttemptAt: new Date() },
+    })
+    const [outbound, inbound] = await Promise.all([
+      processPendingOutbox(req.app.get('io')),
+      syncAllFromWorkbook(date, req.user.name, req.app.get('io')),
+    ])
+    res.json({
+      success: true,
+      processed: outbound.processed || 0,
+      snapshot: inbound.snapshot,
+      orgSync: inbound.orgSync,
+    })
+  } catch (err) {
+    res.status(502).json({ error: err.message })
+  }
 })
 
 workbookRouter.post('/mappings', requireAuth, requireRole('SUPER_ADMIN'), validate(z.object({

@@ -13,7 +13,15 @@ export default function AdminAutomation() {
   const store = getStore()
   const wbConn = store.workbook?.connection
   const wbOutbox = store.workbook?.outbox || []
-  const [wbRemote, setWbRemote] = useState(null)
+  const wbSnap = store.workbook?.snapshot
+  const [wbRemote, setWbRemote] = useState(wbSnap ? {
+    date: wbSnap.syncDate,
+    usersCount: wbSnap.counts?.usersCount ?? 0,
+    teamsCount: wbSnap.counts?.teamsCount ?? 0,
+    workbooksCount: wbSnap.counts?.workbooksCount ?? 0,
+    reportsCount: wbSnap.counts?.reportsSubmitted ?? 0,
+    salepoint: wbSnap.salepoint,
+  } : null)
   const [wbLoading, setWbLoading] = useState(false)
 
   async function handleFetchWorkbook() {

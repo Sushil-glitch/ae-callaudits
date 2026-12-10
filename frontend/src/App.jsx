@@ -15,6 +15,7 @@ import NotFound from './pages/public/NotFound'
 import ProfileView from './components/shared/ProfileView'
 import NotificationsView from './components/shared/NotificationsView'
 import AnnouncementsView from './components/shared/AnnouncementsView'
+import WorkbookDataView from './components/shared/WorkbookDataView'
 
 // Employee Pages
 import EmployeeDashboard from './pages/EmployeeDashboard'
@@ -98,6 +99,7 @@ export default function App() {
         {/* Manager Routes */}
         <Route path="/manager" element={<ProtectedRoute allowedRoles={['manager']}><ManagerDashboard /></ProtectedRoute>} />
         <Route path="/manager/audits" element={<ProtectedRoute allowedRoles={['manager']}><ManagerAudits /></ProtectedRoute>} />
+        <Route path="/manager/workbook" element={<ProtectedRoute allowedRoles={['manager']}><WorkbookDataView /></ProtectedRoute>} />
         <Route path="/manager/approvals" element={<ProtectedRoute allowedRoles={['manager']}><ManagerApprovals /></ProtectedRoute>} />
         <Route path="/manager/followups" element={<ProtectedRoute allowedRoles={['manager']}><ManagerFollowupsTasks /></ProtectedRoute>} />
         <Route path="/manager/analytics" element={<ProtectedRoute allowedRoles={['manager']}><ManagerAnalytics /></ProtectedRoute>} />
@@ -109,6 +111,7 @@ export default function App() {
         <Route path="/admin" element={<ProtectedRoute allowedRoles={['admin']}><SuperAdminDashboard /></ProtectedRoute>} />
         <Route path="/admin/users" element={<ProtectedRoute allowedRoles={['admin']}><AdminUsersTeams /></ProtectedRoute>} />
         <Route path="/admin/audits" element={<ProtectedRoute allowedRoles={['admin']}><AdminAudits /></ProtectedRoute>} />
+        <Route path="/admin/workbook" element={<ProtectedRoute allowedRoles={['admin']}><WorkbookDataView /></ProtectedRoute>} />
         <Route path="/admin/config" element={<ProtectedRoute allowedRoles={['admin']}><AdminConfig /></ProtectedRoute>} />
         <Route path="/admin/reports" element={<ProtectedRoute allowedRoles={['admin']}><AdminReports /></ProtectedRoute>} />
         <Route path="/admin/escalations" element={<ProtectedRoute allowedRoles={['admin']}><AdminEscalations /></ProtectedRoute>} />

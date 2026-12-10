@@ -1,19 +1,23 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Users, BarChart3, CheckSquare, ArrowRight, Trophy, Clock, XCircle } from 'lucide-react'
+import { Users, BarChart3, CheckSquare, ArrowRight, Trophy, Clock, XCircle, Database, RefreshCw } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useData } from '../context/DataContext'
 import { useToast } from '../context/ToastContext'
 import MetricCard from '../components/MetricCard'
 import EmployeeCard from '../components/EmployeeCard'
 import PerformanceChart from '../components/PerformanceChart'
+import { WorkbookSummaryCard } from '../components/shared/WorkbookDataView'
 import { formatDate, calcPercentage } from '../utils/helpers'
 
 export default function ManagerDashboard() {
   const { user } = useAuth()
-  const { getStore, getTeamSummary, getPendingApprovals, approveMiss, escalateEmployee, triggerAlert } = useData()
+  const { getStore, getTeamSummary, getPendingApprovals, approveMiss, escalateEmployee, triggerAlert, syncWorkbookAll } = useData()
   const { addToast } = useToast()
+  const [syncingWb, setSyncingWb] = useState(false)
 
   const store = getStore()
+  const wbSnap = store.workbook?.snapshot
   const summary = getTeamSummary()
   const approvals = getPendingApprovals()
   const leaderboard = [...summary].sort((a, b) => b.calls - a.calls)
@@ -49,9 +53,32 @@ export default function ManagerDashboard() {
           <div className="page-title">Manager Team Overview</div>
           <div className="page-subtitle">{formatDate()} &middot; Daily Org Target: <strong className="tabular">{store.config.dailyCallTarget}</strong> calls</div>
         </div>
-        <Link to="/manager/analytics" className="btn btn-outline btn-sm">
-          Team Reports <ArrowRight size={14} />
-        </Link>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            className="btn btn-outline btn-sm"
+            disabled={syncingWb}
+            onClick={async () => {
+              setSyncingWb(true)
+              try {
+                const r = await syncWorkbookAll()
+                const c = r?.snapshot?.counts || {}
+                addToast(`WorkBook synced: ${c.usersCount ?? 0} users, ${c.teamsCount ?? 0} teams, ${c.salepointTotalCalls ?? 0} calls.`, 'success')
+              } catch (e) {
+                addToast(e.message || 'WorkBook sync failed.', 'error')
+              } finally {
+                setSyncingWb(false)
+              }
+            }}
+          >
+            <RefreshCw size={14} /> {syncingWb ? 'Syncing...' : 'Sync WorkBook'}
+          </button>
+          <Link to="/manager/workbook" className="btn btn-outline btn-sm">
+            <Database size={14} /> WorkBook Data
+          </Link>
+          <Link to="/manager/analytics" className="btn btn-outline btn-sm">
+            Team Reports <ArrowRight size={14} />
+          </Link>
+        </div>
       </div>
 
       <div className="metrics">
@@ -60,6 +87,8 @@ export default function ManagerDashboard() {
         <MetricCard label="Converted" value={teamConverted} sub={`${calcPercentage(teamConverted, teamAnswered)}% conversion`} icon={BarChart3} bgColor="var(--purple-subtle)" fgColor="var(--purple)" />
         <MetricCard label="Slots Done" value={teamSlots} sub={`${teamMissed} missed today`} icon={CheckSquare} bgColor="var(--info-bg)" fgColor="var(--info)" />
       </div>
+
+      <WorkbookSummaryCard targetTo="/manager/workbook" snapshot={wbSnap} />
 
       <div className="form-grid-2" style={{ marginBottom: 24 }}>
         <div className="card">

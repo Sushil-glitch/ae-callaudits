@@ -1,4 +1,13 @@
+const bcrypt = require('bcryptjs')
+const crypto = require('crypto')
 const prisma = require('../lib/prisma')
+const { getIstDateString } = require('../utils/time')
+
+const SYNTHETIC_EMAIL_RE = /@(workbook\.test|workbook\.local)$/i
+
+function isRealWorkbookEmail(email) {
+  return Boolean(email && !SYNTHETIC_EMAIL_RE.test(email.trim()))
+}
 
 class MockWorkbookAdapter {
   async checkHealth() {
@@ -78,6 +87,10 @@ class ExternalWorkbookAdapter {
     return this.request(`/eod?date=${encodeURIComponent(date)}`)
   }
 
+  async fetchTasks() {
+    return this.request('/tasks')
+  }
+
   async pushRecord(event, mappings = []) {
     const mappedPayload = { ...event.payload }
     mappings
@@ -143,15 +156,267 @@ function getWorkbookAdapter() {
   return new MockWorkbookAdapter()
 }
 
-async function processPendingOutbox(io = null) {
-  let conn = await prisma.workbookConnection.findFirst()
+async function ensureWorkbookConnectionSynced() {
   const activeProvider = process.env.WORKBOOK_PROVIDER || 'mock'
-  if (conn && (conn.provider !== activeProvider || conn.endpointUrl !== (process.env.WORKBOOK_API_URL || null))) {
+  const activeUrl = process.env.WORKBOOK_API_URL || null
+  let conn = await prisma.workbookConnection.findFirst()
+  if (!conn) {
+    conn = await prisma.workbookConnection.create({
+      data: { provider: activeProvider, endpointUrl: activeUrl, isEnabled: true, healthStatus: 'healthy' },
+    })
+  } else if (conn.provider !== activeProvider || conn.endpointUrl !== activeUrl) {
     conn = await prisma.workbookConnection.update({
       where: { id: conn.id },
-      data: { provider: activeProvider, endpointUrl: process.env.WORKBOOK_API_URL || null },
+      data: { provider: activeProvider, endpointUrl: activeUrl },
     })
   }
+  return conn
+}
+
+function mapWorkbookRole(systemRole) {
+  if (systemRole === 'ADMIN') return 'SUPER_ADMIN'
+  if (systemRole === 'MANAGER') return 'MANAGER'
+  return 'EMPLOYEE'
+}
+
+async function syncWorkbookDirectoryToOrg(wbUsers = [], wbTeams = []) {
+  const roles = await prisma.role.findMany()
+  const roleMap = Object.fromEntries(roles.map(r => [r.name, r.id]))
+  const existingUsers = await prisma.user.findMany({ select: { id: true, email: true, username: true } })
+  const userByEmail = new Map(existingUsers.map(u => [u.email.toLowerCase(), u]))
+  const usedUsernames = new Set(existingUsers.map(u => u.username.toLowerCase()))
+
+  // Random unguessable password hash for imported WorkBook users (never overwrites existing users' hashes)
+  const placeholderHash = await bcrypt.hash(crypto.randomBytes(24).toString('base64url'), 10)
+
+  const newUsersData = []
+  for (const wu of wbUsers) {
+    if (!isRealWorkbookEmail(wu.email)) continue
+    const email = wu.email.trim().toLowerCase()
+    if (userByEmail.has(email)) continue
+
+    const baseName = email.split('@')[0].replace(/[^a-z0-9._-]/gi, '').toLowerCase() || 'wbuser'
+    let candidate = baseName.slice(0, 40)
+    let suffix = 1
+    while (usedUsernames.has(candidate)) {
+      candidate = `${baseName.slice(0, 32)}_${suffix++}`
+    }
+    usedUsernames.add(candidate)
+
+    const roleName = mapWorkbookRole(wu.systemRole)
+    const roleId = roleMap[roleName] || roleMap.EMPLOYEE
+    newUsersData.push({
+      username: candidate,
+      name: (wu.name || candidate).trim(),
+      email,
+      passwordHash: placeholderHash,
+      roleId,
+      title: wu.title || (roleName === 'MANAGER' ? 'Audit Manager' : roleName === 'SUPER_ADMIN' ? 'Super Admin' : 'Call Auditor'),
+      avatarColor: roleName === 'SUPER_ADMIN' ? '#0891B2' : roleName === 'MANAGER' ? '#7C3AED' : '#2563EB',
+      isActive: wu.status === 'ACTIVE',
+    })
+  }
+
+  if (newUsersData.length > 0) {
+    await prisma.user.createMany({ data: newUsersData, skipDuplicates: true })
+    const refreshedUsers = await prisma.user.findMany({ select: { id: true, email: true, username: true } })
+    refreshedUsers.forEach(u => userByEmail.set(u.email.toLowerCase(), u))
+  }
+
+  // Sync Departments & Teams
+  const existingDepts = await prisma.department.findMany({ where: { deletedAt: null } })
+  const deptByName = new Map(existingDepts.map(d => [d.name.toLowerCase(), d]))
+  const deptCodes = new Set(existingDepts.map(d => d.code.toUpperCase()))
+
+  const existingTeams = await prisma.team.findMany({ where: { deletedAt: null } })
+  const teamByName = new Map(existingTeams.map(t => [t.name.toLowerCase(), t]))
+
+  let teamsCreated = 0
+  const pendingMemberships = []
+
+  for (const wt of wbTeams) {
+    if (!wt.name) continue
+    let departmentId = null
+    if (wt.department) {
+      const deptKey = wt.department.trim().toLowerCase()
+      let dept = deptByName.get(deptKey)
+      if (!dept) {
+        let code = (wt.code || wt.department.replace(/[^a-z0-9]/gi, '').slice(0, 6) || 'DEPT').toUpperCase()
+        let idx = 1
+        while (deptCodes.has(code)) {
+          code = `${code.slice(0, 4)}${idx++}`
+        }
+        deptCodes.add(code)
+        dept = await prisma.department.create({ data: { name: wt.department.trim(), code } })
+        deptByName.set(deptKey, dept)
+      }
+      departmentId = dept.id
+    }
+
+    const leaderMember = (wt.members || []).find(m =>
+      isRealWorkbookEmail(m.user?.email) && (m.teamRole === 'Leader' || m.user?.systemRole === 'MANAGER')
+    )
+    const leaderUser = leaderMember ? userByEmail.get(leaderMember.user.email.trim().toLowerCase()) : null
+
+    const teamKey = wt.name.trim().toLowerCase()
+    let team = teamByName.get(teamKey)
+    if (!team) {
+      team = await prisma.team.create({
+        data: {
+          name: wt.name.trim(),
+          departmentId,
+          managerId: leaderUser?.id || null,
+        },
+      })
+      teamByName.set(teamKey, team)
+      teamsCreated++
+    } else if ((!team.departmentId && departmentId) || (!team.managerId && leaderUser?.id)) {
+      team = await prisma.team.update({
+        where: { id: team.id },
+        data: {
+          ...(!team.departmentId && departmentId ? { departmentId } : {}),
+          ...(!team.managerId && leaderUser?.id ? { managerId: leaderUser.id } : {}),
+        },
+      })
+    }
+
+    for (const m of wt.members || []) {
+      if (!isRealWorkbookEmail(m.user?.email)) continue
+      const memberUser = userByEmail.get(m.user.email.trim().toLowerCase())
+      if (memberUser) {
+        pendingMemberships.push({ teamId: team.id, userId: memberUser.id })
+      }
+    }
+  }
+
+  let membershipsAdded = 0
+  if (pendingMemberships.length > 0) {
+    const res = await prisma.teamMember.createMany({ data: pendingMemberships, skipDuplicates: true })
+    membershipsAdded = res.count || 0
+  }
+
+  return { usersCreated: newUsersData.length, teamsCreated, membershipsAdded }
+}
+
+async function syncAllFromWorkbook(dateInput = null, syncedBy = 'System', io = null) {
+  const date = dateInput || getIstDateString()
+  const conn = await ensureWorkbookConnectionSynced()
+  const adapter = getWorkbookAdapter()
+
+  if (!adapter.fetchUsers) {
+    const emptySnapshot = await prisma.workbookSyncSnapshot.upsert({
+      where: { syncDate: date },
+      update: { syncedBy, syncedAt: new Date() },
+      create: { syncDate: date, syncedBy, counts: { provider: 'mock' } },
+    })
+    return { snapshot: emptySnapshot, orgSync: { usersCreated: 0, teamsCreated: 0, membershipsAdded: 0 } }
+  }
+
+  const [usersRes, teamsRes, workbooksRes, salepointRes, reportsRes, eodRes, tasksRes] = await Promise.all([
+    adapter.fetchUsers(),
+    adapter.fetchTeams(),
+    adapter.fetchWorkbooks(),
+    adapter.fetchSalepoint(date).catch(() => ({ data: null })),
+    adapter.fetchReports(date, true).catch(() => ({ data: null })),
+    adapter.fetchEod(date).catch(() => ({ data: [] })),
+    adapter.fetchTasks().catch(() => ({ data: [] })),
+  ])
+
+  const rawUsers = usersRes?.data || []
+  const rawTeams = teamsRes?.data || []
+  const rawWorkbooks = workbooksRes?.data || []
+  const rawTasks = tasksRes?.data || []
+  const rawEod = Array.isArray(eodRes?.data) ? eodRes.data : []
+
+  const realUsers = rawUsers.filter(u => isRealWorkbookEmail(u.email))
+  const realTeams = rawTeams.map(t => ({
+    ...t,
+    members: (t.members || []).filter(m => isRealWorkbookEmail(m.user?.email)),
+  }))
+  const realWorkbooks = rawWorkbooks.filter(w => isRealWorkbookEmail(w.owner?.email))
+  const realEod = rawEod.filter(e => isRealWorkbookEmail(e.user?.email))
+  const realTasks = rawTasks.filter(t => !t.assignedTo?.email || isRealWorkbookEmail(t.assignedTo.email))
+
+  const spData = salepointRes?.data || salepointRes || {}
+  const spRows = (spData.rows || []).filter(r => isRealWorkbookEmail(r.user?.email))
+  const salepoint = {
+    date: spData.date || date,
+    timezone: spData.timezone || 'Asia/Kolkata (IST)',
+    checkpoints: spData.checkpoints || [],
+    totals: spData.totals || {},
+    rows: spRows,
+  }
+
+  const repData = reportsRes?.data || {}
+  const repRows = (repData.rows || []).filter(r => isRealWorkbookEmail(r.user?.email))
+  const reports = {
+    period: repData.period || 'day',
+    date: repData.date || date,
+    summary: repData.summary || {},
+    rows: repRows,
+  }
+
+  const orgSync = await syncWorkbookDirectoryToOrg(realUsers, realTeams)
+
+  const counts = {
+    provider: 'external',
+    usersCount: realUsers.length,
+    totalWorkbookUsers: rawUsers.length,
+    teamsCount: realTeams.length,
+    workbooksCount: realWorkbooks.length,
+    totalWorkbooks: rawWorkbooks.length,
+    tasksCount: realTasks.length,
+    eodCount: realEod.length,
+    reportsSubmitted: repRows.filter(r => r.status && r.status !== 'NOT_SUBMITTED').length,
+    salepointTotalCalls: salepoint.totals?.totalSinceMorning ?? 0,
+    salepointAttempted: salepoint.totals?.totalAttempted ?? 0,
+    salepointConverted: salepoint.totals?.convertedCount ?? 0,
+    salepointActiveUsers: spRows.filter(r => (r.totalAttempted || 0) > 0 || (r.cumulative?.totalSinceMorning || 0) > 0).length,
+    ...orgSync,
+  }
+
+  const snapshot = await prisma.workbookSyncSnapshot.upsert({
+    where: { syncDate: date },
+    update: {
+      users: realUsers,
+      teams: realTeams,
+      workbooks: realWorkbooks,
+      salepoint,
+      reports,
+      eod: realEod,
+      tasks: realTasks,
+      counts,
+      syncedBy,
+      syncedAt: new Date(),
+    },
+    create: {
+      syncDate: date,
+      users: realUsers,
+      teams: realTeams,
+      workbooks: realWorkbooks,
+      salepoint,
+      reports,
+      eod: realEod,
+      tasks: realTasks,
+      counts,
+      syncedBy,
+    },
+  })
+
+  await prisma.workbookConnection.update({
+    where: { id: conn.id },
+    data: { provider: 'external', endpointUrl: process.env.WORKBOOK_API_URL || null, healthStatus: 'healthy', lastSyncedAt: new Date() },
+  })
+
+  if (io) {
+    io.emit('workbook:synced', { date, counts, at: new Date().toISOString() })
+  }
+
+  return { snapshot, orgSync }
+}
+
+async function processPendingOutbox(io = null) {
+  const conn = await ensureWorkbookConnectionSynced()
   if (!conn || !conn.isEnabled) return { processed: 0 }
 
   const pending = await prisma.syncOutbox.findMany({
@@ -217,4 +482,11 @@ async function processPendingOutbox(io = null) {
   return { processed: syncedCount }
 }
 
-module.exports = { getWorkbookAdapter, processPendingOutbox, MockWorkbookAdapter, ExternalWorkbookAdapter }
+module.exports = {
+  getWorkbookAdapter,
+  ensureWorkbookConnectionSynced,
+  syncAllFromWorkbook,
+  processPendingOutbox,
+  MockWorkbookAdapter,
+  ExternalWorkbookAdapter,
+}

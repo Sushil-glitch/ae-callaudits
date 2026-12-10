@@ -26,7 +26,7 @@ const EMPTY_STORE = {
   notifications: [],
   automations: [],
   activityLogs: [],
-  workbook: { connection: null, outbox: [], logs: [] },
+  workbook: { connection: null, outbox: [], logs: [], snapshot: null },
 }
 
 function getTodayIst() {
@@ -119,7 +119,7 @@ export function DataProvider({ children }) {
         notifications: (notifRes.notifications || []).map(n => ({ ...n, read: Boolean(n.readAt), at: new Date(n.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) })),
         automations: (extra.automations || []).map(r => ({ ...r, enabled: r.isEnabled, trigger: r.cronExpr, action: r.jobKey })),
         activityLogs: extra.activityLogs || [],
-        workbook: extra.workbook || { connection: null, outbox: [], logs: [] },
+        workbook: extra.workbook || { connection: null, outbox: [], logs: [], snapshot: null },
       })
       setVersion(v => v + 1)
     } catch (err) {
@@ -298,6 +298,15 @@ export function DataProvider({ children }) {
     return res
   }, [syncFromApi])
 
+  const syncWorkbookAll = useCallback(async (date = getTodayIst()) => {
+    const res = await apiFetch('/workbook/sync', {
+      method: 'POST',
+      body: JSON.stringify({ date }),
+    })
+    await syncFromApi()
+    return res
+  }, [syncFromApi])
+
   const getTeamSummary = useCallback((date = getTodayIst()) => {
     const employees = store.users.filter(u => u.role === 'EMPLOYEE' || u.role === 'employee')
     return employees.map(emp => {
@@ -350,7 +359,7 @@ export function DataProvider({ children }) {
       assignTask, updateTaskStatus,
       escalateEmployee, resolveEscalation,
       markNotificationRead, markAllNotificationsRead, postAnnouncement,
-      createUser, updateUser, createInvite, createTeam, updateConfig, toggleAutomation, resyncWorkbook,
+      createUser, updateUser, createInvite, createTeam, updateConfig, toggleAutomation, resyncWorkbook, syncWorkbookAll,
       getTeamSummary, getPendingApprovals,
     }}>
       {children}

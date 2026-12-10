@@ -1,14 +1,15 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Shield, Users, Phone, AlertTriangle, Activity, ArrowRight, Sliders, FileText, Cpu, RefreshCw } from 'lucide-react'
+import { Shield, Users, Phone, AlertTriangle, Activity, ArrowRight, Sliders, FileText, Cpu, RefreshCw, Database } from 'lucide-react'
 import { useData } from '../context/DataContext'
 import { useToast } from '../context/ToastContext'
 import MetricCard from '../components/MetricCard'
 import { AreaLineChart, SegmentedControl } from '../components/charts/Charts'
+import { WorkbookSummaryCard } from '../components/shared/WorkbookDataView'
 import { formatDate } from '../utils/helpers'
 
 export default function SuperAdminDashboard() {
-  const { getStore, getTeamSummary, resyncWorkbook } = useData()
+  const { getStore, getTeamSummary, syncWorkbookAll } = useData()
   const { addToast } = useToast()
   const [compare, setCompare] = useState('current')
   const [syncingWb, setSyncingWb] = useState(false)
@@ -47,8 +48,9 @@ export default function SuperAdminDashboard() {
             onClick={async () => {
               setSyncingWb(true)
               try {
-                const r = await resyncWorkbook()
-                addToast(`WorkBook synced (${r?.processed || 0} outbox item(s)).`, 'success')
+                const r = await syncWorkbookAll()
+                const c = r?.snapshot?.counts || {}
+                addToast(`WorkBook synced: ${c.usersCount ?? 0} users, ${c.teamsCount ?? 0} teams, ${c.tasksCount ?? 0} tasks.`, 'success')
               } catch (e) {
                 addToast(e.message || 'WorkBook sync failed.', 'error')
               } finally {
@@ -58,6 +60,7 @@ export default function SuperAdminDashboard() {
           >
             <RefreshCw size={14} /> {syncingWb ? 'Syncing...' : 'Sync WorkBook'}
           </button>
+          <Link to="/admin/workbook" className="btn btn-outline btn-sm"><Database size={14} /> WorkBook Data</Link>
           <Link to="/admin/users" className="btn btn-outline btn-sm">Manage Users</Link>
           <Link to="/admin/reports" className="btn btn-primary btn-sm">Reports &amp; CSV <ArrowRight size={14} /></Link>
         </div>
@@ -69,6 +72,8 @@ export default function SuperAdminDashboard() {
         <MetricCard label="Open Escalations" value={openEscalations} sub={`${store.escalations.length} total`} icon={AlertTriangle} bgColor="var(--error-bg)" fgColor="var(--error)" />
         <MetricCard label="Audit Logs" value={store.activityLogs.length} sub="Tracked actions" icon={Activity} bgColor="var(--info-bg)" fgColor="var(--info)" />
       </div>
+
+      <WorkbookSummaryCard targetTo="/admin/workbook" snapshot={store.workbook?.snapshot} />
 
       <div className="chart-card">
         <div className="card-header">

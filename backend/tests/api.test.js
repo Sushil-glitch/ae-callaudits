@@ -44,6 +44,10 @@ test('Protected endpoints reject unauthenticated requests with 401', async () =>
   assert.equal(res.status, 401)
   const res2 = await fetch(`${baseUrl}/api/v1/audits`)
   assert.equal(res2.status, 401)
+  const res3 = await fetch(`${baseUrl}/api/v1/workbook/synced`)
+  assert.equal(res3.status, 401)
+  const res4 = await fetch(`${baseUrl}/api/v1/workbook/sync`, { method: 'POST' })
+  assert.equal(res4.status, 401)
 })
 
 test('POST /api/v1/auth/login rejects invalid credentials with 401', async () => {

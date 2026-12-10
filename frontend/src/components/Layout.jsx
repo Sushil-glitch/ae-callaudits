@@ -4,7 +4,7 @@ import {
   Phone, LogOut, Menu, X, Bell, LayoutDashboard, History, RefreshCw,
   BarChart3, AlertTriangle, CheckSquare, User, Users, Shield,
   Sliders, FileText, Cpu, Activity, Megaphone, ClipboardList,
-  Search, Sun, Moon, PanelLeftClose, PanelLeftOpen
+  Search, Sun, Moon, PanelLeftClose, PanelLeftOpen, Database
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useData } from '../context/DataContext'
@@ -24,6 +24,7 @@ const NAV_BY_ROLE = {
   manager: [
     { section: 'Team', to: '/manager', label: 'Team Overview', icon: LayoutDashboard, end: true },
     { section: 'Team', to: '/manager/audits', label: 'Audit Monitoring', icon: ClipboardList },
+    { section: 'Team', to: '/manager/workbook', label: 'WorkBook Data', icon: Database },
     { section: 'Team', to: '/manager/approvals', label: 'Missed Approvals', icon: CheckSquare, badgeKey: 'pendingApprovals' },
     { section: 'Team', to: '/manager/followups', label: 'Follow-ups & Tasks', icon: RefreshCw },
     { section: 'Insights', to: '/manager/analytics', label: 'Team Analytics', icon: BarChart3 },
@@ -35,6 +36,7 @@ const NAV_BY_ROLE = {
     { section: 'Overview', to: '/admin', label: 'Org Dashboard', icon: Shield, end: true },
     { section: 'Overview', to: '/admin/users', label: 'Users & Teams', icon: Users },
     { section: 'Overview', to: '/admin/audits', label: 'Company Audits', icon: ClipboardList },
+    { section: 'Overview', to: '/admin/workbook', label: 'WorkBook Data', icon: Database },
     { section: 'Governance', to: '/admin/config', label: 'Timing & KPIs', icon: Sliders },
     { section: 'Governance', to: '/admin/reports', label: 'Reports & CSV', icon: FileText },
     { section: 'Governance', to: '/admin/escalations', label: 'Escalations', icon: AlertTriangle, badgeKey: 'openEscalations' },

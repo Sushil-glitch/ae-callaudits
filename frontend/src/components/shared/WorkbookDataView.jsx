@@ -1,0 +1,555 @@
+import { useState, useEffect, useMemo } from 'react'
+import { Link } from 'react-router-dom'
+import { Database, RefreshCw, Users, Phone, CheckSquare, FileText, Layers, Search, Clock, ArrowRight } from 'lucide-react'
+import { useData } from '../../context/DataContext'
+import { useToast } from '../../context/ToastContext'
+import { apiFetch } from '../../services/api'
+import MetricCard from '../MetricCard'
+
+export function WorkbookSummaryCard({ targetTo, snapshot }) {
+  const wbCounts = snapshot?.counts || {}
+  return (
+    <div className="card" style={{ marginBottom: 24 }}>
+      <div className="card-header">
+        <div className="card-title"><Database size={17} /> WorkBook Synced Summary</div>
+        <Link to={targetTo} className="btn btn-ghost btn-xs">Explore All Synced Data <ArrowRight size={12} /></Link>
+      </div>
+      <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', fontSize: 13.5 }}>
+        <span>Synced Users: <strong className="tabular">{wbCounts.usersCount ?? 0}</strong></span>
+        <span>Teams: <strong className="tabular">{wbCounts.teamsCount ?? 0}</strong></span>
+        <span>Salepoint Calls: <strong className="tabular">{wbCounts.salepointTotalCalls ?? 0}</strong> / <span className="tabular">{wbCounts.salepointAttempted ?? 0} attempted</span></span>
+        <span>EOD Reports: <strong className="tabular">{wbCounts.reportsSubmitted ?? 0}</strong></span>
+        <span>Tasks: <strong className="tabular">{wbCounts.tasksCount ?? 0}</strong></span>
+        <span>Workbooks: <strong className="tabular">{wbCounts.workbooksCount ?? 0}</strong></span>
+      </div>
+    </div>
+  )
+}
+
+function getTodayIst() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
+}
+
+function formatTime(iso) {
+  if (!iso) return '—'
+  try {
+    return new Date(iso).toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+  } catch {
+    return iso
+  }
+}
+
+export default function WorkbookDataView() {
+  const { getStore, syncWorkbookAll } = useData()
+  const { addToast } = useToast()
+  const store = getStore()
+
+  const [selectedDate, setSelectedDate] = useState(getTodayIst())
+  const [snapshot, setSnapshot] = useState(store.workbook?.snapshot || null)
+  const [tab, setTab] = useState('salepoint')
+  const [search, setSearch] = useState('')
+  const [activeOnly, setActiveOnly] = useState(false)
+  const [taskStatus, setTaskStatus] = useState('ALL')
+  const [loading, setLoading] = useState(false)
+  const [syncing, setSyncing] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    apiFetch(`/workbook/synced?date=${encodeURIComponent(selectedDate)}`)
+      .then(res => {
+        if (active) setSnapshot(res?.snapshot || null)
+      })
+      .catch(err => {
+        if (active) addToast(err.message || 'Failed to load synced WorkBook data.', 'error')
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => { active = false }
+  }, [selectedDate, addToast])
+
+  async function handleSyncNow() {
+    setSyncing(true)
+    try {
+      const res = await syncWorkbookAll(selectedDate)
+      if (res?.snapshot) setSnapshot(res.snapshot)
+      const c = res?.snapshot?.counts || {}
+      addToast(
+        `Synced WorkBook (${selectedDate}): ${c.usersCount ?? 0} users, ${c.teamsCount ?? 0} teams, ${c.tasksCount ?? 0} tasks, ${c.salepointTotalCalls ?? 0} calls.`,
+        'success'
+      )
+    } catch (err) {
+      addToast(err.message || 'WorkBook sync failed.', 'error')
+    } finally {
+      setSyncing(false)
+    }
+  }
+
+  const counts = snapshot?.counts || {}
+  const salepoint = snapshot?.salepoint || {}
+  const spRows = useMemo(() => salepoint.rows || [], [salepoint])
+  const repRows = useMemo(() => snapshot?.reports?.rows || [], [snapshot])
+  const eodRows = useMemo(() => snapshot?.eod || [], [snapshot])
+  const tasks = useMemo(() => snapshot?.tasks || [], [snapshot])
+  const wbUsers = useMemo(() => snapshot?.users || [], [snapshot])
+  const wbTeams = useMemo(() => snapshot?.teams || [], [snapshot])
+  const workbooks = useMemo(() => snapshot?.workbooks || [], [snapshot])
+
+  const q = search.trim().toLowerCase()
+
+  const filteredSalepoint = useMemo(() => {
+    return [...spRows]
+      .filter(r => {
+        if (activeOnly && !(r.totalAttempted > 0 || r.cumulative?.totalSinceMorning > 0)) return false
+        if (!q) return true
+        const name = (r.user?.name || '').toLowerCase()
+        const email = (r.user?.email || '').toLowerCase()
+        const teamNames = (r.user?.teams || []).map(t => t.name.toLowerCase()).join(' ')
+        return name.includes(q) || email.includes(q) || teamNames.includes(q)
+      })
+      .sort((a, b) => (b.totalAttempted || 0) - (a.totalAttempted || 0) || (b.cumulative?.totalSinceMorning || 0) - (a.cumulative?.totalSinceMorning || 0))
+  }, [spRows, activeOnly, q])
+
+  const eodByUserId = useMemo(() => {
+    const map = new Map()
+    eodRows.forEach(e => {
+      if (e.user?.id) map.set(e.user.id, e)
+    })
+    return map
+  }, [eodRows])
+
+  const filteredReports = useMemo(() => {
+    return [...repRows]
+      .filter(r => {
+        const eodItem = r.eodIntelligence || eodByUserId.get(r.user?.id)
+        const cells = eodItem?.systemAudit?.totalCellsUpdated || 0
+        const calls = eodItem?.systemAudit?.callMetrics?.totalCallsAttempted || 0
+        if (activeOnly && r.status === 'NOT_SUBMITTED' && cells === 0 && calls === 0) return false
+        if (!q) return true
+        const name = (r.user?.name || '').toLowerCase()
+        const email = (r.user?.email || '').toLowerCase()
+        const teamNames = (r.user?.teams || []).map(t => t.name.toLowerCase()).join(' ')
+        return name.includes(q) || email.includes(q) || teamNames.includes(q)
+      })
+      .sort((a, b) => {
+        const scoreA = a.status !== 'NOT_SUBMITTED' ? 2 : (a.eodIntelligence?.systemAudit?.totalCellsUpdated || 0) > 0 ? 1 : 0
+        const scoreB = b.status !== 'NOT_SUBMITTED' ? 2 : (b.eodIntelligence?.systemAudit?.totalCellsUpdated || 0) > 0 ? 1 : 0
+        return scoreB - scoreA
+      })
+  }, [repRows, eodByUserId, activeOnly, q])
+
+  const filteredTasks = useMemo(() => {
+    return tasks.filter(t => {
+      if (taskStatus !== 'ALL' && t.status !== taskStatus) return false
+      if (!q) return true
+      return (
+        (t.title || '').toLowerCase().includes(q) ||
+        (t.assignedTo?.name || '').toLowerCase().includes(q) ||
+        (t.assignedBy?.name || '').toLowerCase().includes(q)
+      )
+    })
+  }, [tasks, taskStatus, q])
+
+  const filteredUsers = useMemo(() => {
+    return wbUsers.filter(u => {
+      if (!q) return true
+      const teamNames = (u.teams || []).map(t => t.name.toLowerCase()).join(' ')
+      return (
+        (u.name || '').toLowerCase().includes(q) ||
+        (u.email || '').toLowerCase().includes(q) ||
+        teamNames.includes(q)
+      )
+    })
+  }, [wbUsers, q])
+
+  const filteredWorkbooks = useMemo(() => {
+    return workbooks.filter(w => {
+      if (!q) return true
+      return (
+        (w.title || '').toLowerCase().includes(q) ||
+        (w.owner?.name || '').toLowerCase().includes(q) ||
+        (w.styles?.teamName || '').toLowerCase().includes(q)
+      )
+    })
+  }, [workbooks, q])
+
+  const wbConn = store.workbook?.connection
+
+  return (
+    <div className="page">
+      <div className="page-header">
+        <div>
+          <div className="page-title"><Database size={24} /> WorkBook Synced Data</div>
+          <div className="page-subtitle">
+            Live synced users, teams, Salepoint calls, EOD reports, tasks, and workbooks
+            {snapshot?.syncedAt ? ` · Last synced ${formatTime(snapshot.syncedAt)}` : ''}
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span className={`badge ${wbConn?.healthStatus === 'healthy' ? 'badge-done' : 'badge-warning'}`}>
+            {counts.provider || wbConn?.provider || 'external'} &middot; {wbConn?.healthStatus || 'healthy'}
+          </span>
+          <input
+            type="date"
+            value={selectedDate}
+            onChange={e => setSelectedDate(e.target.value)}
+            aria-label="WorkBook sync date"
+          />
+          <button className="btn btn-primary btn-sm" onClick={handleSyncNow} disabled={syncing}>
+            <RefreshCw size={14} /> {syncing ? 'Syncing All...' : 'Sync All Data'}
+          </button>
+        </div>
+      </div>
+
+      <div className="metrics">
+        <MetricCard
+          label="Synced Users"
+          value={counts.usersCount ?? wbUsers.length}
+          sub={`${counts.teamsCount ?? wbTeams.length} teams`}
+          icon={Users}
+          bgColor="var(--primary-subtle)"
+          fgColor="var(--primary)"
+        />
+        <MetricCard
+          label="Salepoint Answered"
+          value={counts.salepointTotalCalls ?? salepoint.totals?.totalSinceMorning ?? 0}
+          sub={`${counts.salepointAttempted ?? salepoint.totals?.totalAttempted ?? 0} attempted · ${counts.salepointConverted ?? salepoint.totals?.convertedCount ?? 0} converted`}
+          icon={Phone}
+          bgColor="var(--success-bg)"
+          fgColor="var(--success)"
+        />
+        <MetricCard
+          label="EOD Reports"
+          value={counts.reportsSubmitted ?? 0}
+          sub={`${snapshot?.reports?.summary?.reviewed ?? 0} reviewed · ${repRows.length} tracked`}
+          icon={FileText}
+          bgColor="var(--purple-subtle)"
+          fgColor="var(--purple)"
+        />
+        <MetricCard
+          label="WorkBook Tasks"
+          value={counts.tasksCount ?? tasks.length}
+          sub={`${tasks.filter(t => t.status === 'COMPLETED').length} completed`}
+          icon={CheckSquare}
+          bgColor="var(--info-bg)"
+          fgColor="var(--info)"
+        />
+        <MetricCard
+          label="Workbooks"
+          value={counts.workbooksCount ?? workbooks.length}
+          sub={`${counts.salepointActiveUsers ?? 0} active callers today`}
+          icon={Layers}
+          bgColor="var(--warning-bg)"
+          fgColor="var(--warning)"
+        />
+      </div>
+
+      {Array.isArray(salepoint.checkpoints) && salepoint.checkpoints.length > 0 && (
+        <div className="card" style={{ marginBottom: 18 }}>
+          <div className="card-header">
+            <div className="card-title"><Clock size={16} /> Salepoint Checkpoints ({selectedDate})</div>
+            <span className="badge badge-info">{salepoint.timezone || 'Asia/Kolkata (IST)'}</span>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
+            {salepoint.checkpoints.map(cp => (
+              <div key={cp.key} style={{ padding: 12, borderRadius: 10, background: 'var(--surface-subtle)', border: '1px solid var(--border-light)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                  <strong style={{ fontSize: 13 }}>{cp.label}</strong>
+                  <span className={`badge ${cp.status === 'COMPLETED' ? 'badge-done' : 'badge-pending'}`}>{cp.status}</span>
+                </div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 6 }}>{cp.windowLabel}</div>
+                <div className="tabular" style={{ fontSize: 14, fontWeight: 700 }}>
+                  {cp.intervalCalls} interval &middot; {cp.cumulativeCalls} cumulative
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="tabs-line" role="tablist">
+        <button className={`tab-line-btn ${tab === 'salepoint' ? 'active' : ''}`} onClick={() => setTab('salepoint')}>
+          Salepoint Calls ({spRows.length})
+        </button>
+        <button className={`tab-line-btn ${tab === 'reports' ? 'active' : ''}`} onClick={() => setTab('reports')}>
+          EOD &amp; Reports ({repRows.length})
+        </button>
+        <button className={`tab-line-btn ${tab === 'tasks' ? 'active' : ''}`} onClick={() => setTab('tasks')}>
+          Tasks ({tasks.length})
+        </button>
+        <button className={`tab-line-btn ${tab === 'org' ? 'active' : ''}`} onClick={() => setTab('org')}>
+          Teams &amp; Users ({wbUsers.length})
+        </button>
+        <button className={`tab-line-btn ${tab === 'workbooks' ? 'active' : ''}`} onClick={() => setTab('workbooks')}>
+          Workbooks ({workbooks.length})
+        </button>
+      </div>
+
+      <div className="filter-bar">
+        <div className="input-wrap" style={{ flex: 1, minWidth: 220 }}>
+          <Search size={15} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+          <input
+            type="text"
+            placeholder="Search by employee, team, task, or workbook..."
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            style={{ paddingLeft: 34 }}
+          />
+        </div>
+
+        {(tab === 'salepoint' || tab === 'reports') && (
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer' }}>
+            <input type="checkbox" checked={activeOnly} onChange={e => setActiveOnly(e.target.checked)} />
+            Active only
+          </label>
+        )}
+
+        {tab === 'tasks' && (
+          <select value={taskStatus} onChange={e => setTaskStatus(e.target.value)}>
+            <option value="ALL">All Statuses</option>
+            <option value="PENDING">Pending</option>
+            <option value="IN_PROGRESS">In Progress</option>
+            <option value="COMPLETED">Completed</option>
+          </select>
+        )}
+      </div>
+
+      {loading ? (
+        <div className="card" style={{ padding: 32, textAlign: 'center', color: 'var(--text-secondary)' }}>
+          Loading synced WorkBook data...
+        </div>
+      ) : !snapshot ? (
+        <div className="empty-state big">
+          <Database size={36} />
+          <h3>No Synced Snapshot for {selectedDate}</h3>
+          <p>Click &ldquo;Sync All Data&rdquo; to pull the latest users, teams, Salepoint calls, reports, tasks, and workbooks.</p>
+        </div>
+      ) : (
+        <>
+          {tab === 'salepoint' && (
+            <div className="tbl-wrap">
+              <table className="tbl">
+                <thead>
+                  <tr>
+                    <th>Employee</th>
+                    <th>Team</th>
+                    <th>11:00</th>
+                    <th>12:40</th>
+                    <th>16:40</th>
+                    <th>19:00</th>
+                    <th>Answered</th>
+                    <th>Not Picked</th>
+                    <th>Attempted</th>
+                    <th>Answer %</th>
+                    <th>Positive</th>
+                    <th>Converted</th>
+                    <th>Last Call</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredSalepoint.length === 0 ? (
+                    <tr><td colSpan="13" className="tbl-empty">No Salepoint records match the current filter.</td></tr>
+                  ) : filteredSalepoint.map((r, i) => (
+                    <tr key={r.user?.id || i}>
+                      <td>
+                        <div style={{ fontWeight: 700 }}>{r.user?.name || '—'}</div>
+                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{r.user?.email}</div>
+                      </td>
+                      <td>{(r.user?.teams || []).map(t => t.name).join(', ') || '—'}</td>
+                      <td className="tabular">{r.intervals?.slot1100 ?? 0}</td>
+                      <td className="tabular">{r.intervals?.slot1240 ?? 0}</td>
+                      <td className="tabular">{r.intervals?.slot1640 ?? 0}</td>
+                      <td className="tabular">{r.intervals?.slot1900 ?? 0}</td>
+                      <td className="tabular" style={{ fontWeight: 700 }}>{r.cumulative?.totalSinceMorning ?? 0}</td>
+                      <td className="tabular">{r.notPicked ?? 0}</td>
+                      <td className="tabular" style={{ fontWeight: 700 }}>{r.totalAttempted ?? 0}</td>
+                      <td className="tabular">{r.answerRate ?? 0}%</td>
+                      <td className="tabular">{r.positiveCount ?? 0}</td>
+                      <td className="tabular" style={{ color: 'var(--success)', fontWeight: 700 }}>{r.convertedCount ?? 0}</td>
+                      <td style={{ fontSize: 12, color: 'var(--text-muted)' }}>{formatTime(r.lastCallAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {tab === 'reports' && (
+            <div className="tbl-wrap">
+              <table className="tbl">
+                <thead>
+                  <tr>
+                    <th>Employee</th>
+                    <th>Team</th>
+                    <th>Status</th>
+                    <th>Mode</th>
+                    <th>Hours</th>
+                    <th>Cells Updated</th>
+                    <th>Sheets</th>
+                    <th>Calls Attempted</th>
+                    <th>Verdict</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredReports.length === 0 ? (
+                    <tr><td colSpan="9" className="tbl-empty">No report or EOD records match the current filter.</td></tr>
+                  ) : filteredReports.map((r, i) => {
+                    const eod = r.eodIntelligence || eodByUserId.get(r.user?.id) || {}
+                    const sys = eod.systemAudit || {}
+                    const calls = sys.callMetrics?.totalCallsAttempted ?? 0
+                    return (
+                      <tr key={r.user?.id || i}>
+                        <td>
+                          <div style={{ fontWeight: 700 }}>{r.user?.name || '—'}</div>
+                          <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{r.user?.email}</div>
+                        </td>
+                        <td>{(r.user?.teams || []).map(t => t.name).join(', ') || '—'}</td>
+                        <td>
+                          <span className={`badge ${r.status === 'APPROVED' || r.status === 'REVIEWED' ? 'badge-done' : r.status === 'SUBMITTED' ? 'badge-info' : 'badge-pending'}`}>
+                            {r.status || 'NOT_SUBMITTED'}
+                          </span>
+                        </td>
+                        <td>{r.workingMode || '—'}</td>
+                        <td className="tabular">{r.hoursWorked ?? '—'}</td>
+                        <td className="tabular" style={{ fontWeight: 700 }}>{sys.totalCellsUpdated ?? 0}</td>
+                        <td className="tabular">{sys.sheetsCount ?? 0}</td>
+                        <td className="tabular">{calls}</td>
+                        <td style={{ fontSize: 12 }}>{eod.reconciliationVerdict || '—'}</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {tab === 'tasks' && (
+            <div className="tbl-wrap">
+              <table className="tbl">
+                <thead>
+                  <tr>
+                    <th>Task</th>
+                    <th>Assigned To</th>
+                    <th>Assigned By</th>
+                    <th>Priority</th>
+                    <th>Status</th>
+                    <th>Target Date</th>
+                    <th>Progress / Notes</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredTasks.length === 0 ? (
+                    <tr><td colSpan="7" className="tbl-empty">No WorkBook tasks match the current filter.</td></tr>
+                  ) : filteredTasks.map(t => (
+                    <tr key={t.id}>
+                      <td style={{ maxWidth: 320 }}>
+                        <div style={{ fontWeight: 700 }}>{t.title}</div>
+                        {t.actualCellsWorked && <div style={{ fontSize: 11.5, color: 'var(--primary)' }}>Cells: {t.actualCellsWorked}</div>}
+                      </td>
+                      <td>
+                        <div>{t.assignedTo?.name || '—'}</div>
+                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{t.assignedTo?.email || ''}</div>
+                      </td>
+                      <td>{t.assignedBy?.name || '—'}</td>
+                      <td>
+                        <span className={`badge ${t.priority === 'HIGH' || t.priority === 'URGENT' ? 'badge-missed' : 'badge-pending'}`}>
+                          {t.priority}
+                        </span>
+                      </td>
+                      <td>
+                        <span className={`badge ${t.status === 'COMPLETED' ? 'badge-done' : t.status === 'IN_PROGRESS' ? 'badge-info' : 'badge-warning'}`}>
+                          {t.status}
+                        </span>
+                      </td>
+                      <td className="tabular">{t.targetDate ? String(t.targetDate).slice(0, 10) : '—'}</td>
+                      <td style={{ maxWidth: 260, fontSize: 12, color: 'var(--text-secondary)' }}>
+                        {t.notes ? String(t.notes).split('\n')[0].slice(0, 100) : '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {tab === 'org' && (
+            <>
+              <div className="team-cards" style={{ marginBottom: 20 }}>
+                {wbTeams.map(t => (
+                  <div key={t.id} className="card">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                      <strong style={{ fontSize: 15 }}>{t.name}</strong>
+                      <span className="badge badge-info">{t.code || t.department || 'Team'}</span>
+                    </div>
+                    <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                      Department: <strong>{t.department || '—'}</strong>
+                    </div>
+                    <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+                      {(t.members || []).length} synced member(s)
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="tbl-wrap">
+                <table className="tbl">
+                  <thead>
+                    <tr><th>Name</th><th>Email</th><th>Phone</th><th>Role</th><th>Teams</th><th>Status</th></tr>
+                  </thead>
+                  <tbody>
+                    {filteredUsers.length === 0 ? (
+                      <tr><td colSpan="6" className="tbl-empty">No WorkBook users match the search.</td></tr>
+                    ) : filteredUsers.map(u => (
+                      <tr key={u.id}>
+                        <td><strong>{u.name}</strong></td>
+                        <td>{u.email}</td>
+                        <td className="tabular">{u.phone || '—'}</td>
+                        <td><span className="badge badge-info">{u.systemRole}</span></td>
+                        <td>{(u.teams || []).map(t => t.name).join(', ') || '—'}</td>
+                        <td><span className={`badge ${u.status === 'ACTIVE' ? 'badge-done' : 'badge-missed'}`}>{u.status}</span></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+
+          {tab === 'workbooks' && (
+            <div className="tbl-wrap">
+              <table className="tbl">
+                <thead>
+                  <tr><th>Title</th><th>Owner</th><th>Team</th><th>Sheets</th><th>Version</th><th>Last Updated</th></tr>
+                </thead>
+                <tbody>
+                  {filteredWorkbooks.length === 0 ? (
+                    <tr><td colSpan="6" className="tbl-empty">No workbooks match the search.</td></tr>
+                  ) : filteredWorkbooks.map(w => (
+                    <tr key={w.id}>
+                      <td><strong>{w.title}</strong></td>
+                      <td>
+                        <div>{w.owner?.name || '—'}</div>
+                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{w.owner?.email || ''}</div>
+                      </td>
+                      <td>{w.styles?.teamName || (w.styles?.isPersonal ? 'Personal' : '—')}</td>
+                      <td className="tabular">{(w.sheets || []).length}</td>
+                      <td className="tabular">v{w.version ?? 1}</td>
+                      <td style={{ fontSize: 12, color: 'var(--text-muted)' }}>{formatTime(w.lastEditedAt || w.updatedAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  )
+}

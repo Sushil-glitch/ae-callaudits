@@ -1,6 +1,6 @@
 const prisma = require('../lib/prisma')
 const { getIstDateString, getIstMinutesOfDay, parseHmToMinutes } = require('../utils/time')
-const { processPendingOutbox } = require('./workbookAdapter')
+const { processPendingOutbox, syncAllFromWorkbook } = require('./workbookAdapter')
 
 const DEFAULT_RULES = [
   { name: 'Workbook Sync Retry Worker', jobKey: 'workbook_sync', cronExpr: '*/1 * * * *' },
@@ -66,7 +66,16 @@ async function runAutomationTick(io = null) {
 
   for (const rule of rules) {
     if (rule.jobKey === 'workbook_sync') {
-      await runJobWithLock(rule, `wb_${minuteBucket}`, () => processPendingOutbox(io))
+      await runJobWithLock(rule, `wb_${minuteBucket}`, async () => {
+        await processPendingOutbox(io)
+        if ((process.env.WORKBOOK_PROVIDER || 'mock') === 'external') {
+          const existing = await prisma.workbookSyncSnapshot.findUnique({ where: { syncDate: todayIst }, select: { syncedAt: true } })
+          const staleMs = 10 * 60 * 1000
+          if (!existing || Date.now() - new Date(existing.syncedAt).getTime() > staleMs) {
+            await syncAllFromWorkbook(todayIst, 'Automation Scheduler', io)
+          }
+        }
+      })
     } else if (rule.jobKey === 'session_cleanup') {
       const hourBucket = Math.floor(Date.now() / 3600000)
       await runJobWithLock(rule, `sess_${hourBucket}`, async () => {

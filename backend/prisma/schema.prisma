@@ -574,6 +574,23 @@ model SyncLog {
   @@map("sync_logs")
 }
 
+model WorkbookSyncSnapshot {
+  id        String   @id @default(uuid()) @db.Uuid
+  syncDate  String   @unique @map("sync_date")
+  users     Json     @default("[]")
+  teams     Json     @default("[]")
+  workbooks Json     @default("[]")
+  salepoint Json     @default("{}")
+  reports   Json     @default("{}")
+  eod       Json     @default("[]")
+  tasks     Json     @default("[]")
+  counts    Json     @default("{}")
+  syncedBy  String?  @map("synced_by")
+  syncedAt  DateTime @default(now()) @map("synced_at")
+
+  @@map("workbook_sync_snapshots")
+}
+
 model OrganizationSettings {
   id              Int      @id @default(1)
   companyName     String   @default("AuditFlow Corp") @map("company_name")
