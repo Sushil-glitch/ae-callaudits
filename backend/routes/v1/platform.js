@@ -1,8 +1,6 @@
 const express = require('express')
 const crypto = require('crypto')
 const { z } = require('zod')
-const { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } = require('@aws-sdk/client-s3')
-const { getSignedUrl } = require('@aws-sdk/s3-request-presigner')
 const prisma = require('../../lib/prisma')
 const { validate } = require('../../middleware/validate')
 const { requireAuth, requireRole } = require('../../middleware/auth')
@@ -21,32 +19,24 @@ const ALLOWED_MIME = new Set([
   'text/csv',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 ])
-const MAX_FILE_BYTES = 10 * 1024 * 1024 // 10 MB
+const MAX_FILE_BYTES = 5 * 1024 * 1024 // 5 MB stored in Neon Postgres
 
-function getS3Client() {
-  if (!process.env.AWS_ACCESS_KEY_ID || !process.env.AWS_SECRET_ACCESS_KEY || !process.env.AWS_BUCKET_NAME) {
-    return null
-  }
-  return new S3Client({
-    region: process.env.AWS_REGION || 'ap-south-1',
-    credentials: {
-      accessKeyId: process.env.AWS_ACCESS_KEY_ID,
-      secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
-    },
-  })
-}
-
-// --- PRIVATE S3 FILE MANAGEMENT ---
-filesRouter.post('/presign-upload', requireAuth, validate(z.object({
+// --- NEON POSTGRES FILE STORAGE ---
+filesRouter.post('/upload', requireAuth, validate(z.object({
   fileName: z.string().min(1).max(200),
   mimeType: z.string().refine(m => ALLOWED_MIME.has(m), { message: 'Unsupported file type' }),
-  sizeBytes: z.number().int().min(1).max(MAX_FILE_BYTES),
+  contentBase64: z.string().min(1),
   submissionId: z.string().uuid().optional(),
   taskId: z.string().uuid().optional(),
 })), async (req, res) => {
   try {
+    const raw = req.body.contentBase64.replace(/^data:[^;]+;base64,/, '')
+    const buffer = Buffer.from(raw, 'base64')
+    if (!buffer.length || buffer.length > MAX_FILE_BYTES) {
+      return res.status(400).json({ error: 'File must be between 1 byte and 5 MB' })
+    }
     const safeName = req.body.fileName.replace(/[^a-zA-Z0-9._-]/g, '_')
-    const objectKey = `private/${req.user.id}/${crypto.randomUUID()}-${safeName}`
+    const objectKey = `neon/${req.user.id}/${crypto.randomUUID()}-${safeName}`
 
     const attachment = await prisma.attachment.create({
       data: {
@@ -56,25 +46,16 @@ filesRouter.post('/presign-upload', requireAuth, validate(z.object({
         objectKey,
         fileName: safeName,
         mimeType: req.body.mimeType,
-        sizeBytes: req.body.sizeBytes,
+        sizeBytes: buffer.length,
+        fileData: buffer,
+      },
+      select: {
+        id: true, uploaderId: true, submissionId: true, taskId: true,
+        objectKey: true, fileName: true, mimeType: true, sizeBytes: true, createdAt: true,
       },
     })
 
-    const s3 = getS3Client()
-    let uploadUrl = null
-    if (s3) {
-      uploadUrl = await getSignedUrl(
-        s3,
-        new PutObjectCommand({ Bucket: process.env.AWS_BUCKET_NAME, Key: objectKey, ContentType: req.body.mimeType }),
-        { expiresIn: 300 }
-      )
-    }
-
-    res.status(201).json({
-      attachment,
-      uploadUrl,
-      storageMode: s3 ? 's3' : 'metadata_only_s3_unconfigured',
-    })
+    res.status(201).json({ attachment, storageMode: 'neon_postgres' })
   } catch (err) {
     res.status(500).json({ error: err.message })
   }
@@ -83,24 +64,28 @@ filesRouter.post('/presign-upload', requireAuth, validate(z.object({
 filesRouter.get('/', requireAuth, async (req, res) => {
   const where = { deletedAt: null }
   if (req.user.role === 'EMPLOYEE') where.uploaderId = req.user.id
-  const files = await prisma.attachment.findMany({ where, orderBy: { createdAt: 'desc' }, take: 50 })
+  const files = await prisma.attachment.findMany({
+    where,
+    select: {
+      id: true, uploaderId: true, submissionId: true, taskId: true,
+      objectKey: true, fileName: true, mimeType: true, sizeBytes: true, createdAt: true,
+      uploader: { select: { id: true, name: true } },
+    },
+    orderBy: { createdAt: 'desc' },
+    take: 50,
+  })
   res.json({ files })
 })
 
-filesRouter.get('/:id/download-url', requireAuth, async (req, res) => {
+filesRouter.get('/:id/download', requireAuth, async (req, res) => {
   const file = await prisma.attachment.findUnique({ where: { id: req.params.id } })
-  if (!file || file.deletedAt) return res.status(404).json({ error: 'File not found' })
+  if (!file || file.deletedAt || !file.fileData) return res.status(404).json({ error: 'File not found' })
   if (req.user.role === 'EMPLOYEE' && file.uploaderId !== req.user.id) {
     return res.status(403).json({ error: 'Forbidden' })
   }
-  const s3 = getS3Client()
-  if (!s3) return res.json({ downloadUrl: null, note: 'S3 storage credentials not configured' })
-  const downloadUrl = await getSignedUrl(
-    s3,
-    new GetObjectCommand({ Bucket: process.env.AWS_BUCKET_NAME, Key: file.objectKey }),
-    { expiresIn: 120 }
-  )
-  res.json({ downloadUrl })
+  res.setHeader('Content-Type', file.mimeType)
+  res.setHeader('Content-Disposition', `attachment; filename="${file.fileName}"`)
+  res.send(Buffer.from(file.fileData))
 })
 
 filesRouter.delete('/:id', requireAuth, async (req, res) => {
@@ -109,11 +94,7 @@ filesRouter.delete('/:id', requireAuth, async (req, res) => {
   if (req.user.role !== 'SUPER_ADMIN' && file.uploaderId !== req.user.id) {
     return res.status(403).json({ error: 'Forbidden' })
   }
-  const s3 = getS3Client()
-  if (s3) {
-    await s3.send(new DeleteObjectCommand({ Bucket: process.env.AWS_BUCKET_NAME, Key: file.objectKey }))
-  }
-  await prisma.attachment.update({ where: { id: file.id }, data: { deletedAt: new Date() } })
+  await prisma.attachment.update({ where: { id: file.id }, data: { deletedAt: new Date(), fileData: null } })
   res.json({ success: true })
 })
 

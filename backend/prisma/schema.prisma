@@ -425,6 +425,7 @@ model Attachment {
   fileName     String           @map("file_name")
   mimeType     String           @map("mime_type")
   sizeBytes    Int              @map("size_bytes")
+  fileData     Bytes?           @map("file_data")
   uploader     User             @relation(fields: [uploaderId], references: [id])
   submission   AuditSubmission? @relation(fields: [submissionId], references: [id], onDelete: SetNull)
   task         Task?            @relation(fields: [taskId], references: [id], onDelete: SetNull)

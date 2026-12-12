@@ -47,7 +47,7 @@ app.set('trust proxy', 1)
 app.use(helmet())
 app.use(cors(corsOptions))
 app.use(cookieParser())
-app.use(express.json({ limit: '1mb' }))
+app.use(express.json({ limit: '10mb' }))
 app.use('/api', rateLimit({ windowMs: 60 * 1000, max: 240, standardHeaders: true, legacyHeaders: false }))
 
 // Socket.IO with JWT authentication & user/team rooms

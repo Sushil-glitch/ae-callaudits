@@ -103,6 +103,23 @@ test('Authenticated SUPER_ADMIN can access /workbook/synced and /holidays; EMPLO
     assert.equal(wbRes.status, 200)
     const holRes = await fetch(`${baseUrl}/api/v1/holidays`, { headers: { Authorization: `Bearer ${adminToken}` } })
     assert.equal(holRes.status, 200)
+
+    // Test Neon DB file upload -> download -> delete
+    const upRes = await fetch(`${baseUrl}/api/v1/files/upload`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fileName: 'test-proof.csv', mimeType: 'text/csv', contentBase64: Buffer.from('a,b\n1,2').toString('base64') }),
+    })
+    assert.equal(upRes.status, 201)
+    const upBody = await upRes.json()
+    assert.equal(upBody.storageMode, 'neon_postgres')
+
+    const dlRes = await fetch(`${baseUrl}/api/v1/files/${upBody.attachment.id}/download`, { headers: { Authorization: `Bearer ${adminToken}` } })
+    assert.equal(dlRes.status, 200)
+    assert.equal(await dlRes.text(), 'a,b\n1,2')
+
+    const delRes = await fetch(`${baseUrl}/api/v1/files/${upBody.attachment.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${adminToken}` } })
+    assert.equal(delRes.status, 200)
   }
   if (emp) {
     const empToken = signAccessToken({ ...emp, roleName: emp.role.name })

@@ -1,14 +1,71 @@
-import { useState } from 'react'
-import { ClipboardList } from 'lucide-react'
+import { useState, useEffect } from 'react'
+import { ClipboardList, Upload, Download, Trash2, Paperclip } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useData } from '../../context/DataContext'
 import { useToast } from '../../context/ToastContext'
+import { apiFetch, getApiBase, getAccessToken } from '../../services/api'
 
 export default function EmployeeTasks() {
   const { user } = useAuth()
   const { getStore, updateTaskStatus } = useData()
   const { addToast } = useToast()
   const [filter, setFilter] = useState('All')
+  const [files, setFiles] = useState([])
+  const [uploading, setUploading] = useState(false)
+
+  useEffect(() => {
+    apiFetch('/files').then(r => setFiles(r.files || [])).catch(() => {})
+  }, [])
+
+  async function handleFileUpload(e) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    if (file.size > 5 * 1024 * 1024) {
+      addToast('Max file size is 5 MB.', 'warning')
+      return
+    }
+    setUploading(true)
+    try {
+      const contentBase64 = await new Promise((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(reader.result)
+        reader.onerror = reject
+        reader.readAsDataURL(file)
+      })
+      const res = await apiFetch('/files/upload', {
+        method: 'POST',
+        body: JSON.stringify({ fileName: file.name, mimeType: file.type || 'application/pdf', contentBase64 }),
+      })
+      setFiles(prev => [res.attachment, ...prev])
+      addToast('File saved to Neon database.', 'success')
+    } catch (err) {
+      addToast(err.message || 'Upload failed.', 'error')
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  async function handleDownload(f) {
+    const res = await fetch(`${getApiBase()}/files/${f.id}/download`, {
+      headers: { Authorization: `Bearer ${getAccessToken()}` },
+      credentials: 'include',
+    })
+    if (!res.ok) return addToast('Download failed.', 'error')
+    const blob = await res.blob()
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = f.fileName
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  async function handleDeleteFile(id) {
+    await apiFetch(`/files/${id}`, { method: 'DELETE' })
+    setFiles(prev => prev.filter(f => f.id !== id))
+    addToast('Attachment deleted.', 'info')
+  }
 
   const store = getStore()
   const myTasks = store.tasks
@@ -71,6 +128,31 @@ export default function EmployeeTasks() {
           </table>
         </div>
       )}
+
+      <div className="card" style={{ marginTop: 24 }}>
+        <div className="card-header">
+          <div className="card-title"><Paperclip size={17} /> Proof Attachments (Stored in Neon DB)</div>
+          <label className="btn btn-outline btn-sm" style={{ cursor: 'pointer' }}>
+            <Upload size={14} /> {uploading ? 'Uploading...' : 'Upload File'}
+            <input type="file" hidden accept=".pdf,.png,.jpg,.jpeg,.csv,.xlsx" onChange={handleFileUpload} disabled={uploading} />
+          </label>
+        </div>
+        {files.length === 0 ? (
+          <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>No proof files uploaded yet (PDF, PNG, JPG, CSV, XLSX up to 5 MB).</div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {files.map(f => (
+              <div key={f.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', borderRadius: 8, background: 'var(--surface-subtle)', fontSize: 13 }}>
+                <span><strong>{f.fileName}</strong> <span style={{ color: 'var(--text-muted)' }}>({Math.round(f.sizeBytes / 1024)} KB)</span></span>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button type="button" className="btn btn-outline btn-xs" onClick={() => handleDownload(f)}><Download size={13} /> Download</button>
+                  <button type="button" className="btn btn-ghost btn-xs" onClick={() => handleDeleteFile(f.id)} aria-label="Delete file"><Trash2 size={13} /></button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   )
 }
