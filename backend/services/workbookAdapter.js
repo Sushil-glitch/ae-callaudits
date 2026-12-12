@@ -3,10 +3,8 @@ const crypto = require('crypto')
 const prisma = require('../lib/prisma')
 const { getIstDateString } = require('../utils/time')
 
-const SYNTHETIC_EMAIL_RE = /@(workbook\.test|workbook\.local)$/i
-
 function isRealWorkbookEmail(email) {
-  return Boolean(email && !SYNTHETIC_EMAIL_RE.test(email.trim()))
+  return Boolean(email && email.trim())
 }
 
 class MockWorkbookAdapter {
@@ -64,7 +62,7 @@ class ExternalWorkbookAdapter {
   }
 
   async fetchUsers() {
-    return this.request('/users')
+    return this.request('/users?status=ALL')
   }
 
   async fetchTeams() {
