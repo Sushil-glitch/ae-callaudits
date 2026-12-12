@@ -1,8 +1,9 @@
-import { useState } from 'react'
-import { Sliders, Save } from 'lucide-react'
+import { useState, useEffect } from 'react'
+import { Sliders, Save, Calendar, Trash2 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useData } from '../../context/DataContext'
 import { useToast } from '../../context/ToastContext'
+import { apiFetch } from '../../services/api'
 
 export default function AdminConfig() {
   const { user } = useAuth()
@@ -16,6 +17,29 @@ export default function AdminConfig() {
   const [minConversionRate, setMinConversionRate] = useState(store.config.minConversionRate)
   const [graceMinutes, setGraceMinutes] = useState(store.config.graceMinutes)
   const [slots, setSlots] = useState(store.config.slots)
+  const [holidays, setHolidays] = useState([])
+  const [holDate, setHolDate] = useState('')
+  const [holName, setHolName] = useState('')
+
+  useEffect(() => {
+    apiFetch('/holidays').then(r => setHolidays(r.holidays || [])).catch(() => {})
+  }, [])
+
+  async function handleAddHoliday(e) {
+    e.preventDefault()
+    if (!holDate || !holName.trim()) return
+    const res = await apiFetch('/holidays', { method: 'POST', body: JSON.stringify({ date: holDate, name: holName.trim() }) })
+    setHolidays(prev => [...prev.filter(h => h.date !== res.holiday.date), res.holiday].sort((a, b) => a.date.localeCompare(b.date)))
+    setHolDate('')
+    setHolName('')
+    addToast('Holiday added (exempts missed-slot detection).', 'success')
+  }
+
+  async function handleDeleteHoliday(id) {
+    await apiFetch(`/holidays/${id}`, { method: 'DELETE' })
+    setHolidays(prev => prev.filter(h => h.id !== id))
+    addToast('Holiday removed.', 'info')
+  }
 
   function handleSlotChange(idx, field, val) {
     setSlots(prev => prev.map((s, i) => i === idx ? { ...s, [field]: val } : s))
@@ -91,6 +115,27 @@ export default function AdminConfig() {
 
         <button type="submit" className="btn btn-primary"><Save size={15} /> Save Configuration</button>
       </form>
+
+      <div className="card" style={{ marginTop: 20 }}>
+        <div className="card-header"><div className="card-title"><Calendar size={17} /> Organization Holidays (Missed-Slot Exemptions)</div></div>
+        <form onSubmit={handleAddHoliday} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
+          <input type="date" style={{ width: 'auto' }} value={holDate} onChange={e => setHolDate(e.target.value)} />
+          <input style={{ flex: 1, minWidth: 180 }} placeholder="Holiday name (e.g. Republic Day)" value={holName} onChange={e => setHolName(e.target.value)} />
+          <button type="submit" className="btn btn-outline btn-sm">Add Holiday</button>
+        </form>
+        {holidays.length === 0 ? (
+          <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>No holidays configured.</div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {holidays.map(h => (
+              <div key={h.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', borderRadius: 8, background: 'var(--surface-subtle)', fontSize: 13 }}>
+                <span><strong>{h.date}</strong> &mdash; {h.name}</span>
+                <button type="button" className="btn btn-ghost btn-xs" onClick={() => handleDeleteHoliday(h.id)} aria-label="Delete holiday"><Trash2 size={14} /></button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   )
 }

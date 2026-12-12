@@ -13,6 +13,8 @@ const teamsRouter = express.Router()
 const departmentsRouter = express.Router()
 const settingsRouter = express.Router()
 const logsRouter = express.Router()
+const holidaysRouter = express.Router()
+const leavesRouter = express.Router()
 
 // --- USERS ---
 usersRouter.get('/', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER'), async (req, res) => {
@@ -243,4 +245,59 @@ logsRouter.get('/security', requireAuth, requireRole('SUPER_ADMIN'), async (req,
   res.json({ logs })
 })
 
-module.exports = { usersRouter, teamsRouter, departmentsRouter, settingsRouter, logsRouter }
+// --- HOLIDAYS ---
+holidaysRouter.get('/', requireAuth, async (_req, res) => {
+  const holidays = await prisma.holiday.findMany({ orderBy: { date: 'asc' } })
+  res.json({ holidays })
+})
+
+holidaysRouter.post('/', requireAuth, requireRole('SUPER_ADMIN'), validate(z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  name: z.string().min(2).max(120),
+})), async (req, res) => {
+  const holiday = await prisma.holiday.upsert({
+    where: { date: req.body.date },
+    update: { name: req.body.name.trim() },
+    create: { date: req.body.date, name: req.body.name.trim() },
+  })
+  res.status(201).json({ holiday })
+})
+
+holidaysRouter.delete('/:id', requireAuth, requireRole('SUPER_ADMIN'), async (req, res) => {
+  await prisma.holiday.delete({ where: { id: req.params.id } })
+  res.json({ success: true })
+})
+
+// --- LEAVE RECORDS ---
+leavesRouter.get('/', requireAuth, async (req, res) => {
+  const where = req.user.role === 'EMPLOYEE' ? { userId: req.user.id } : {}
+  const leaves = await prisma.leaveRecord.findMany({
+    where,
+    include: { user: { select: { id: true, name: true } } },
+    orderBy: { createdAt: 'desc' },
+  })
+  res.json({ leaves })
+})
+
+leavesRouter.post('/', requireAuth, validate(z.object({
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  reason: z.string().min(3).max(400),
+})), async (req, res) => {
+  const leave = await prisma.leaveRecord.create({
+    data: { userId: req.user.id, startDate: req.body.startDate, endDate: req.body.endDate, reason: req.body.reason.trim() },
+  })
+  res.status(201).json({ leave })
+})
+
+leavesRouter.patch('/:id/review', requireAuth, requireRole('MANAGER', 'SUPER_ADMIN'), validate(z.object({
+  approved: z.boolean(),
+})), async (req, res) => {
+  const leave = await prisma.leaveRecord.update({
+    where: { id: req.params.id },
+    data: { status: req.body.approved ? 'APPROVED' : 'REJECTED' },
+  })
+  res.json({ leave })
+})
+
+module.exports = { usersRouter, teamsRouter, departmentsRouter, settingsRouter, logsRouter, holidaysRouter, leavesRouter }

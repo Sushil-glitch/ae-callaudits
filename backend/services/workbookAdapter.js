@@ -491,6 +491,7 @@ async function processPendingOutbox(io = null) {
 }
 
 module.exports = {
+  getEffectiveProvider,
   getWorkbookAdapter,
   ensureWorkbookConnectionSynced,
   syncAllFromWorkbook,

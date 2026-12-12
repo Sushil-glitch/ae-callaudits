@@ -6,7 +6,7 @@ const { getSignedUrl } = require('@aws-sdk/s3-request-presigner')
 const prisma = require('../../lib/prisma')
 const { validate } = require('../../middleware/validate')
 const { requireAuth, requireRole } = require('../../middleware/auth')
-const { getWorkbookAdapter, ensureWorkbookConnectionSynced, syncAllFromWorkbook, processPendingOutbox } = require('../../services/workbookAdapter')
+const { getEffectiveProvider, getWorkbookAdapter, ensureWorkbookConnectionSynced, syncAllFromWorkbook, processPendingOutbox } = require('../../services/workbookAdapter')
 const { getIstDateString } = require('../../utils/time')
 const { runAutomationTick } = require('../../services/automationEngine')
 
@@ -134,7 +134,7 @@ workbookRouter.get('/synced', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER')
   try {
     const date = (req.query.date || getIstDateString()).slice(0, 10)
     let snapshot = await prisma.workbookSyncSnapshot.findUnique({ where: { syncDate: date } })
-    if (!snapshot && (process.env.WORKBOOK_PROVIDER || 'mock') === 'external') {
+    if (!snapshot && getEffectiveProvider() === 'external') {
       const result = await syncAllFromWorkbook(date, req.user.name, req.app.get('io'))
       snapshot = result.snapshot
     }

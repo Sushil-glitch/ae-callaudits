@@ -3,7 +3,8 @@ const assert = require('node:assert/strict')
 const { app } = require('../index')
 const prisma = require('../lib/prisma')
 const { evaluateSlotWindow, sanitizeSpreadsheetCell } = require('../utils/time')
-const { MockWorkbookAdapter } = require('../services/workbookAdapter')
+const { MockWorkbookAdapter, getEffectiveProvider } = require('../services/workbookAdapter')
+const { signAccessToken } = require('../middleware/auth')
 
 let server
 let baseUrl
@@ -89,4 +90,24 @@ test('MockWorkbookAdapter pushes record with stable external ID', async () => {
   assert.equal(res.ok, true)
   assert.equal(res.externalRecordId, 'wb_auditsubmission_12345678')
   assert.equal(res.mappedPayload.calls_count, 40)
+})
+
+test('Authenticated SUPER_ADMIN can access /workbook/synced and /holidays; EMPLOYEE gets 403 on /users', async () => {
+  const [admin, emp] = await Promise.all([
+    prisma.user.findFirst({ where: { role: { name: 'SUPER_ADMIN' }, isActive: true }, include: { role: true } }),
+    prisma.user.findFirst({ where: { role: { name: 'EMPLOYEE' }, isActive: true }, include: { role: true } }),
+  ])
+  if (admin) {
+    const adminToken = signAccessToken({ ...admin, roleName: admin.role.name })
+    const wbRes = await fetch(`${baseUrl}/api/v1/workbook/synced`, { headers: { Authorization: `Bearer ${adminToken}` } })
+    assert.equal(wbRes.status, 200)
+    const holRes = await fetch(`${baseUrl}/api/v1/holidays`, { headers: { Authorization: `Bearer ${adminToken}` } })
+    assert.equal(holRes.status, 200)
+  }
+  if (emp) {
+    const empToken = signAccessToken({ ...emp, roleName: emp.role.name })
+    const forbidden = await fetch(`${baseUrl}/api/v1/users`, { headers: { Authorization: `Bearer ${empToken}` } })
+    assert.equal(forbidden.status, 403)
+  }
+  assert.ok(['mock', 'external'].includes(getEffectiveProvider()))
 })

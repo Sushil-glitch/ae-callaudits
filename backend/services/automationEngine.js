@@ -1,6 +1,6 @@
 const prisma = require('../lib/prisma')
 const { getIstDateString, getIstMinutesOfDay, parseHmToMinutes } = require('../utils/time')
-const { processPendingOutbox, syncAllFromWorkbook } = require('./workbookAdapter')
+const { getEffectiveProvider, processPendingOutbox, syncAllFromWorkbook } = require('./workbookAdapter')
 
 const DEFAULT_RULES = [
   { name: 'Workbook Sync Retry Worker', jobKey: 'workbook_sync', cronExpr: '*/1 * * * *' },
@@ -68,7 +68,7 @@ async function runAutomationTick(io = null) {
     if (rule.jobKey === 'workbook_sync') {
       await runJobWithLock(rule, `wb_${minuteBucket}`, async () => {
         await processPendingOutbox(io)
-        if ((process.env.WORKBOOK_PROVIDER || 'mock') === 'external') {
+        if (getEffectiveProvider() === 'external') {
           const existing = await prisma.workbookSyncSnapshot.findUnique({ where: { syncDate: todayIst }, select: { syncedAt: true } })
           const staleMs = 10 * 60 * 1000
           if (!existing || Date.now() - new Date(existing.syncedAt).getTime() > staleMs) {
@@ -84,6 +84,13 @@ async function runAutomationTick(io = null) {
     } else if (rule.jobKey === 'missed_detection') {
       const slotBucket = Math.floor(Date.now() / 900000)
       await runJobWithLock(rule, `miss_${todayIst}_${slotBucket}`, async () => {
+        const isHoliday = await prisma.holiday.findUnique({ where: { date: todayIst } })
+        if (isHoliday) return
+        const approvedLeaves = await prisma.leaveRecord.findMany({
+          where: { status: 'APPROVED', startDate: { lte: todayIst }, endDate: { gte: todayIst } },
+          select: { userId: true },
+        })
+        const exemptUsers = new Set(approvedLeaves.map(l => l.userId))
         const slots = await prisma.auditSlot.findMany({ where: { isActive: true } })
         const employees = await prisma.user.findMany({
           where: { isActive: true, deletedAt: null, role: { name: 'EMPLOYEE' } },
@@ -92,6 +99,7 @@ async function runAutomationTick(io = null) {
         for (const s of slots) {
           if (nowMin > parseHmToMinutes(s.deadlineIst) + 15) {
             for (const emp of employees) {
+              if (exemptUsers.has(emp.id)) continue
               const exists = await prisma.auditSubmission.findUnique({
                 where: { userId_slotId_auditDate: { userId: emp.id, slotId: s.id, auditDate: todayIst } },
               })

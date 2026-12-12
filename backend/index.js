@@ -15,7 +15,7 @@ const openApiSpec = require('./docs/openapi')
 const { startAutomationScheduler } = require('./services/automationEngine')
 
 const authV1 = require('./routes/v1/auth')
-const { usersRouter, teamsRouter, departmentsRouter, settingsRouter, logsRouter } = require('./routes/v1/org')
+const { usersRouter, teamsRouter, departmentsRouter, settingsRouter, logsRouter, holidaysRouter, leavesRouter } = require('./routes/v1/org')
 const { auditsRouter, slotsRouter, approvalsRouter } = require('./routes/v1/audits')
 const { followupsRouter, tasksRouter, escalationsRouter, notificationsRouter, announcementsRouter } = require('./routes/v1/operations')
 const { performanceRouter, analyticsRouter, reportsRouter } = require('./routes/v1/analytics')
@@ -109,6 +109,8 @@ app.use('/api/v1/automation', automationRouter)
 app.use('/api/v1/workbook', workbookRouter)
 app.use('/api/v1/activity-logs', logsRouter)
 app.use('/api/v1/settings', settingsRouter)
+app.use('/api/v1/holidays', holidaysRouter)
+app.use('/api/v1/leaves', leavesRouter)
 
 // Global Error Handler (never leak secrets)
 app.use((err, _req, res, _next) => {
