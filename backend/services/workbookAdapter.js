@@ -146,8 +146,14 @@ class ExternalWorkbookAdapter {
   }
 }
 
+function getEffectiveProvider() {
+  if (process.env.WORKBOOK_PROVIDER === 'mock') return 'mock'
+  if (process.env.WORKBOOK_API_URL && process.env.WORKBOOK_API_TOKEN) return 'external'
+  return process.env.WORKBOOK_PROVIDER || 'mock'
+}
+
 function getWorkbookAdapter() {
-  const provider = process.env.WORKBOOK_PROVIDER || 'mock'
+  const provider = getEffectiveProvider()
   const url = process.env.WORKBOOK_API_URL
   const token = process.env.WORKBOOK_API_TOKEN
   if (provider === 'external' && url && token) {
@@ -157,7 +163,7 @@ function getWorkbookAdapter() {
 }
 
 async function ensureWorkbookConnectionSynced() {
-  const activeProvider = process.env.WORKBOOK_PROVIDER || 'mock'
+  const activeProvider = getEffectiveProvider()
   const activeUrl = process.env.WORKBOOK_API_URL || null
   let conn = await prisma.workbookConnection.findFirst()
   if (!conn) {
@@ -444,7 +450,11 @@ async function processPendingOutbox(io = null) {
           data: { status: 'SYNCED', attempts: item.attempts + 1, lastError: null },
         }),
         prisma.syncLog.create({
-          data: { outboxId: item.id, status: 'SYNCED', message: `Synced to ${conn.provider} (${res.externalRecordId})` },
+          data: {
+            outboxId: item.id,
+            status: 'SYNCED',
+            message: res.note ? `${res.note} (${res.externalRecordId})` : `Synced to ${conn.provider} (${res.externalRecordId})`,
+          },
         }),
         prisma.workbookConnection.update({
           where: { id: conn.id },
