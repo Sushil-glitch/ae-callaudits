@@ -30,16 +30,20 @@ export default function MissedCorrections() {
 
   const myCorrections = store.correctionRequests.filter(c => c.userId === user.id)
 
-  function handleRequestCorrection(e) {
+  async function handleRequestCorrection(e) {
     e.preventDefault()
     if (!proposedCalls || !reason.trim()) {
       addToast('Please enter proposed total calls and a reason.', 'warning')
       return
     }
-    submitCorrection(user.id, date, slotId, reason.trim(), proposedCalls)
-    setProposedCalls('')
-    setReason('')
-    addToast('Correction request submitted to your manager.', 'success')
+    try {
+      await submitCorrection(user.id, date, slotId, reason.trim(), proposedCalls)
+      setProposedCalls('')
+      setReason('')
+      addToast('Correction request submitted to your manager.', 'success')
+    } catch (err) {
+      addToast(err.message || 'Failed to submit correction request.', 'error')
+    }
   }
 
   return (

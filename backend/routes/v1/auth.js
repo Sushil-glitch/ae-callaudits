@@ -33,6 +33,10 @@ const cookieOpts = () => ({
   path: '/api/v1/auth',
 })
 
+function extractRefreshToken(req) {
+  return req.cookies?.af_refresh || req.get('x-refresh-token') || null
+}
+
 const loginSchema = z.object({
   username: z.string().min(1).max(120),
   password: z.string().min(1).max(200),
@@ -89,6 +93,7 @@ router.post('/login', loginLimiter, validate(loginSchema), async (req, res) => {
     res.cookie('af_refresh', refreshToken, cookieOpts())
     res.json({
       accessToken,
+      refreshToken,
       user: {
         id: user.id,
         username: user.username,
@@ -108,7 +113,7 @@ router.post('/login', loginLimiter, validate(loginSchema), async (req, res) => {
 
 router.post('/refresh', async (req, res) => {
   try {
-    const token = req.cookies?.af_refresh
+    const token = extractRefreshToken(req)
     if (!token) return res.status(401).json({ error: 'Missing refresh token' })
 
     const payload = jwt.verify(token, REFRESH_SECRET)
@@ -132,7 +137,7 @@ router.post('/refresh', async (req, res) => {
     })
 
     res.cookie('af_refresh', newRefresh, cookieOpts())
-    res.json({ accessToken: signAccessToken({ ...session.user, roleName: session.user.role.name }) })
+    res.json({ accessToken: signAccessToken({ ...session.user, roleName: session.user.role.name }), refreshToken: newRefresh })
   } catch {
     res.status(401).json({ error: 'Invalid refresh token' })
   }
@@ -140,7 +145,7 @@ router.post('/refresh', async (req, res) => {
 
 router.post('/logout', async (req, res) => {
   try {
-    const token = req.cookies?.af_refresh
+    const token = extractRefreshToken(req)
     if (token) {
       try {
         const payload = jwt.verify(token, REFRESH_SECRET)
@@ -267,7 +272,7 @@ router.post('/change-password', requireAuth, validate(z.object({ currentPassword
 
 router.get('/session', async (req, res) => {
   try {
-    const token = req.cookies?.af_refresh
+    const token = extractRefreshToken(req)
     if (!token) return res.json({ user: null, accessToken: null })
 
     const payload = jwt.verify(token, REFRESH_SECRET)

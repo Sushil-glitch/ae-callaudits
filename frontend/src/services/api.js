@@ -3,6 +3,7 @@ const API_BASE = rawApiUrl.startsWith('http') && !rawApiUrl.endsWith('/api/v1')
   ? `${rawApiUrl}/api/v1`
   : rawApiUrl
 
+const REFRESH_STORAGE_KEY = 'af_rt'
 let accessToken = null
 let refreshPromise = null
 
@@ -14,20 +15,43 @@ export function getAccessToken() {
   return accessToken
 }
 
+export function setRefreshToken(token) {
+  try {
+    if (token) localStorage.setItem(REFRESH_STORAGE_KEY, token)
+    else localStorage.removeItem(REFRESH_STORAGE_KEY)
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function getRefreshToken() {
+  try {
+    return localStorage.getItem(REFRESH_STORAGE_KEY)
+  } catch {
+    return null
+  }
+}
+
 export function getApiBase() {
   return API_BASE
 }
 
 async function refreshAccessToken() {
   if (!refreshPromise) {
+    const rt = getRefreshToken()
     refreshPromise = fetch(`${API_BASE}/auth/refresh`, {
       method: 'POST',
       credentials: 'include',
+      headers: rt ? { 'x-refresh-token': rt } : {},
     })
       .then(async res => {
-        if (!res.ok) return null
+        if (!res.ok) {
+          if (res.status === 401 || res.status === 403) setRefreshToken(null)
+          return null
+        }
         const data = await res.json()
         accessToken = data.accessToken || null
+        if (data.refreshToken) setRefreshToken(data.refreshToken)
         return accessToken
       })
       .catch(() => null)
@@ -46,6 +70,10 @@ export async function apiFetch(path, options = {}) {
   }
   if (accessToken) {
     headers.Authorization = `Bearer ${accessToken}`
+  }
+  if (path === '/auth/session' || path === '/auth/logout') {
+    const rt = getRefreshToken()
+    if (rt) headers['x-refresh-token'] = rt
   }
 
   let res = await fetch(url, {

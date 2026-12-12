@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react'
-import { apiFetch, getApiBase, setAccessToken } from '../services/api'
+import { apiFetch, getApiBase, getRefreshToken, setAccessToken, setRefreshToken } from '../services/api'
 
 const AuthContext = createContext()
 
@@ -43,6 +43,7 @@ export function AuthProvider({ children }) {
         body: JSON.stringify({ username, password }),
       })
       setAccessToken(data.accessToken)
+      if (data.refreshToken) setRefreshToken(data.refreshToken)
       const normalized = normalizeUser(data.user)
       setUser(normalized)
       return { success: true, user: normalized }
@@ -96,9 +97,15 @@ export function AuthProvider({ children }) {
   }, [])
 
   const logout = useCallback(async () => {
+    const rt = getRefreshToken()
     setAccessToken(null)
+    setRefreshToken(null)
     setUser(null)
-    fetch(`${getApiBase()}/auth/logout`, { method: 'POST', credentials: 'include' }).catch(() => {})
+    fetch(`${getApiBase()}/auth/logout`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: rt ? { 'x-refresh-token': rt } : {},
+    }).catch(() => {})
   }, [])
 
   return (

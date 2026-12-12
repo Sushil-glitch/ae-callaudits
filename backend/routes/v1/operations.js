@@ -181,15 +181,24 @@ escalationsRouter.post('/', requireAuth, requireRole('MANAGER', 'SUPER_ADMIN'), 
   const emp = await prisma.user.findUnique({ where: { id: req.body.userId } })
   if (!emp) return res.status(404).json({ error: 'Employee not found' })
 
-  const escalation = await prisma.$transaction(async (tx) => {
+  const { escalation, notification } = await prisma.$transaction(async (tx) => {
     const e = await tx.escalation.create({
-      data: { userId: emp.id, employeeName: emp.name, escalatedById: req.user.id, reason: req.body.reason.trim() },
+      data: { userId: emp.id, escalatedById: req.user.id, reason: req.body.reason.trim() },
+    })
+    const notif = await tx.notification.create({
+      data: {
+        userId: emp.id,
+        title: 'Performance Escalation Notice',
+        message: `${req.user.name} raised an escalation: ${e.reason}`,
+        type: 'warning',
+      },
     })
     await enqueueSyncEvent(tx, 'Escalation', e.id, 'ESCALATION_CREATED', e)
     await recordActivity(tx, req.user, `Escalated ${emp.name}`)
-    return e
+    return { escalation: e, notification: notif }
   })
   req.app.get('io')?.emit('escalation:updated', escalation)
+  req.app.get('io')?.to(`user:${emp.id}`).emit('notification:new', notification)
   if (emp.email) {
     sendMail({
       to: emp.email,
@@ -234,6 +243,39 @@ notificationsRouter.patch('/:id/read', requireAuth, async (req, res) => {
 notificationsRouter.post('/read-all', requireAuth, async (req, res) => {
   await prisma.notification.updateMany({ where: { userId: req.user.id, readAt: null }, data: { readAt: new Date() } })
   res.json({ success: true })
+})
+
+notificationsRouter.post('/trigger', requireAuth, requireRole('MANAGER', 'SUPER_ADMIN'), validate(z.object({
+  userId: z.string().uuid(),
+  title: z.string().min(2).max(120).optional(),
+  message: z.string().min(2).max(500).optional(),
+})), async (req, res) => {
+  if (!(await assertManagerCanAccessUser(req.user, req.body.userId))) {
+    return res.status(403).json({ error: 'Forbidden: employee not in your team' })
+  }
+  const emp = await prisma.user.findUnique({ where: { id: req.body.userId } })
+  if (!emp || emp.deletedAt) return res.status(404).json({ error: 'Employee not found' })
+
+  const title = (req.body.title || 'Manager Audit Reminder').trim()
+  const message = (req.body.message || `${req.user.name} triggered an audit alert reminder for you. Please review your pending slots and tasks.`).trim()
+
+  const notification = await prisma.$transaction(async (tx) => {
+    const n = await tx.notification.create({
+      data: { userId: emp.id, title, message, type: 'warning' },
+    })
+    await recordActivity(tx, req.user, `Sent alert trigger to ${emp.name}`)
+    return n
+  })
+
+  req.app.get('io')?.to(`user:${emp.id}`).emit('notification:new', notification)
+  if (emp.email) {
+    sendMail({
+      to: emp.email,
+      subject: `AuditFlow — ${title}`,
+      text: `Hello ${emp.name},\n\n${message}`,
+    }).catch(() => {})
+  }
+  res.status(201).json({ notification })
 })
 
 // --- ANNOUNCEMENTS ---

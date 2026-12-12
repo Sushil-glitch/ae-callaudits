@@ -31,14 +31,22 @@ export default function ManagerDashboard() {
     teamMissed += s.slotsMissed
   })
 
-  function handleEscalate(userId, name) {
-    escalateEmployee(userId, user.name, 'Flagged by Manager from Team Overview')
-    addToast(`${name} escalated to Super Admin.`, 'warning')
+  async function handleEscalate(userId, name) {
+    try {
+      await escalateEmployee(userId, user.name, 'Flagged by Manager from Team Overview')
+      addToast(`${name} escalated to Super Admin.`, 'warning')
+    } catch (err) {
+      addToast(err.message || `Failed to escalate ${name}.`, 'error')
+    }
   }
 
-  function handleTrigger(userId, name) {
-    triggerAlert(userId, user.name)
-    addToast(`Alert notification sent to ${name}.`, 'info')
+  async function handleTrigger(userId, name) {
+    try {
+      await triggerAlert(userId, user.name)
+      addToast(`Alert notification sent to ${name}.`, 'info')
+    } catch (err) {
+      addToast(err.message || `Failed to send alert to ${name}.`, 'error')
+    }
   }
 
   async function handleApproval(a, approved) {

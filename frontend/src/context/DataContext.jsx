@@ -217,6 +217,36 @@ export function DataProvider({ children }) {
     await syncFromApi()
   }, [syncFromApi])
 
+  const triggerAlert = useCallback(async (userId, _mgr, message) => {
+    await apiFetch('/notifications/trigger', { method: 'POST', body: JSON.stringify({ userId, ...(message ? { message } : {}) }) })
+    await syncFromApi()
+  }, [syncFromApi])
+
+  const submitCorrection = useCallback(async (userId, date, slotId, reason, proposedCalls) => {
+    const slot = store.audits?.[`${userId}_${date}`]?.slots?.[slotId]
+    if (!slot?.submissionId) {
+      throw new Error('No submitted audit found for that date and slot.')
+    }
+    const existing = slot.data || {}
+    const totalCalls = Math.max(1, Number(proposedCalls) || 0)
+    await apiFetch('/audits/correction', {
+      method: 'POST',
+      body: JSON.stringify({
+        submissionId: slot.submissionId,
+        reason,
+        proposedMetrics: {
+          totalCalls,
+          answered: Number(existing.answered || 0),
+          converted: Number(existing.converted || 0),
+          unanswered: Number(existing.unanswered || 0),
+          ignored: Number(existing.ignored || 0),
+          salesPoints: Number(existing.salesPoints || 0),
+        },
+      }),
+    })
+    await syncFromApi()
+  }, [store.audits, syncFromApi])
+
   const resolveEscalation = useCallback(async (escId, resolutionNote) => {
     await apiFetch(`/escalations/${escId}/resolve`, { method: 'POST', body: JSON.stringify({ resolutionNote }) })
     await syncFromApi()
@@ -354,10 +384,10 @@ export function DataProvider({ children }) {
   return (
     <DataContext.Provider value={{
       version, loading, syncFromApi, getStore, getEmpAudit,
-      submitSlot, markMissed, approveMiss,
+      submitSlot, markMissed, approveMiss, submitCorrection,
       addFollowup, completeFollowup, deleteFollowup,
       assignTask, updateTaskStatus,
-      escalateEmployee, resolveEscalation,
+      escalateEmployee, triggerAlert, resolveEscalation,
       markNotificationRead, markAllNotificationsRead, postAnnouncement,
       createUser, updateUser, createInvite, createTeam, updateConfig, toggleAutomation, resyncWorkbook, syncWorkbookAll,
       getTeamSummary, getPendingApprovals,
