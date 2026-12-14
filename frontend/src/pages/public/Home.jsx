@@ -191,20 +191,65 @@ export default function Home() {
       <section className="pub-section" style={{ paddingTop: 12, paddingBottom: 56 }}>
         <div className="card" style={{ background: 'var(--brand-gradient)', color: '#fff', border: 'none', padding: 32, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 20 }}>
           <div>
-            <h3 style={{ fontSize: 22, fontWeight: 800 }}>Ready to explore AuditFlow?</h3>
+            <h3 style={{ fontSize: 22, fontWeight: 800 }}>Ready to manage your call audits?</h3>
             <p style={{ fontSize: 14, opacity: 0.9, marginTop: 4 }}>
-              Sign in with one-click demo credentials for Employee, Manager, or Super Admin.
+              Sign in with your organization account or register using an invitation code.
             </p>
           </div>
           <Link to="/login" className="btn" style={{ background: '#fff', color: '#1E40AF' }}>
-            Launch Demo Login <ArrowRight size={15} />
+            Sign In to AuditFlow <ArrowRight size={15} />
           </Link>
         </div>
       </section>
 
-      <footer style={{ borderTop: '1px solid var(--border)', padding: '24px', textAlign: 'center', fontSize: 12.5, color: 'var(--text-muted)' }}>
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-          <Layers size={14} /> AuditFlow Enterprise UI &middot; Simulated Client-Side Demo
+      <footer className="pub-footer">
+        <div className="pub-footer-inner">
+          <div className="pub-footer-grid">
+            <div>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 800, fontSize: 16, color: 'var(--text)', marginBottom: 10 }}>
+                <Layers size={18} color="var(--primary)" /> AuditFlow
+              </div>
+              <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6, maxWidth: 320, marginBottom: 12 }}>
+                Enterprise call audit tracking, missed-slot approvals, team escalations, and real-time WorkBook synchronization.
+              </p>
+              <span className="badge badge-info">Asia/Kolkata (IST)</span>
+            </div>
+
+            <div>
+              <div className="pub-footer-heading">Platform</div>
+              <ul className="pub-footer-links">
+                <li><a href="#features">Features</a></li>
+                <li><a href="#how-it-works">How It Works</a></li>
+                <li><Link to="/login">Sign In</Link></li>
+                <li><Link to="/register">Register with Invite</Link></li>
+              </ul>
+            </div>
+
+            <div>
+              <div className="pub-footer-heading">Audit Schedule</div>
+              <ul className="pub-footer-links">
+                <li><span>Slot 1 &middot; 11:00 AM IST</span></li>
+                <li><span>Slot 2 &middot; 02:00 PM IST</span></li>
+                <li><span>Slot 3 &middot; 04:45 PM IST</span></li>
+                <li><span>Slot 4 &middot; 07:30 PM IST</span></li>
+              </ul>
+            </div>
+
+            <div>
+              <div className="pub-footer-heading">Account &amp; Support</div>
+              <ul className="pub-footer-links">
+                <li><Link to="/forgot-password">Reset Password</Link></li>
+                <li><span>Role-Based Access Control</span></li>
+                <li><span>WorkBook External API v1.1</span></li>
+                <li><span>hr.akshara@gmail.com</span></li>
+              </ul>
+            </div>
+          </div>
+
+          <div className="pub-footer-bottom">
+            <span>&copy; {new Date().getFullYear()} AuditFlow &middot; Enterprise Call Audit Management</span>
+            <span>Synced with Neon PostgreSQL &amp; WorkBook</span>
+          </div>
         </div>
       </footer>
     </div>
