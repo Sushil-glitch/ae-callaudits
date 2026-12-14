@@ -5,14 +5,13 @@ import { useAuth } from '../context/AuthContext'
 import { useData } from '../context/DataContext'
 import { useToast } from '../context/ToastContext'
 import MetricCard from '../components/MetricCard'
-import EmployeeCard from '../components/EmployeeCard'
 import PerformanceChart from '../components/PerformanceChart'
 import { WorkbookSummaryCard } from '../components/shared/WorkbookDataView'
 import { formatDate, calcPercentage } from '../utils/helpers'
 
 export default function ManagerDashboard() {
   const { user } = useAuth()
-  const { getStore, getTeamSummary, getPendingApprovals, approveMiss, escalateEmployee, triggerAlert, syncWorkbookAll } = useData()
+  const { getStore, getTeamSummary, getPendingApprovals, approveMiss, syncWorkbookAll } = useData()
   const { addToast } = useToast()
   const [syncingWb, setSyncingWb] = useState(false)
   const [teamFilter, setTeamFilter] = useState('ALL')
@@ -35,23 +34,29 @@ export default function ManagerDashboard() {
     teamMissed += s.slotsMissed
   })
 
-  async function handleEscalate(userId, name) {
-    try {
-      await escalateEmployee(userId, user.name, 'Flagged by Manager from Team Overview')
-      addToast(`${name} escalated to Super Admin.`, 'warning')
-    } catch (err) {
-      addToast(err.message || `Failed to escalate ${name}.`, 'error')
+  const teamRollups = store.teams.map(t => {
+    const members = allSummary.filter(s => (s.teams || []).some(mt => mt.id === t.id))
+    let calls = 0, answered = 0, converted = 0, done = 0, missed = 0
+    members.forEach(m => {
+      calls += m.calls
+      answered += m.answered
+      converted += m.converted
+      done += m.done
+      missed += m.slotsMissed
+    })
+    const totalSlots = members.length * (store.config.slots.length || 4)
+    return {
+      id: t.id,
+      name: t.name,
+      membersCount: members.length,
+      calls,
+      answered,
+      converted,
+      done,
+      missed,
+      totalSlots,
     }
-  }
-
-  async function handleTrigger(userId, name) {
-    try {
-      await triggerAlert(userId, user.name)
-      addToast(`Alert notification sent to ${name}.`, 'info')
-    } catch (err) {
-      addToast(err.message || `Failed to send alert to ${name}.`, 'error')
-    }
-  }
+  })
 
   async function handleApproval(a, approved) {
     await approveMiss(a.id, approved)
@@ -164,17 +169,66 @@ export default function ManagerDashboard() {
       <PerformanceChart summaries={summary} />
 
       <div className="section-head">
-        <div className="section-title"><Users size={18} /> Team Cards</div>
+        <div className="section-title"><Users size={18} /> Teams Overview ({teamRollups.length})</div>
+        {teamFilter !== 'ALL' && (
+          <button type="button" className="btn btn-ghost btn-xs" onClick={() => setTeamFilter('ALL')}>
+            Show All Teams
+          </button>
+        )}
       </div>
       <div className="team-cards">
-        {summary.map(s => (
-          <EmployeeCard
-            key={s.userId}
-            summary={s}
-            onEscalate={() => handleEscalate(s.userId, s.name)}
-            onTrigger={() => handleTrigger(s.userId, s.name)}
-          />
-        ))}
+        {teamRollups.map(t => {
+          const active = teamFilter === t.id
+          const comp = calcPercentage(t.done, t.totalSlots)
+          const barColor = comp >= 75 ? 'var(--green)' : comp >= 50 ? 'var(--amber)' : 'var(--red)'
+          return (
+            <div
+              key={t.id}
+              role="button"
+              tabIndex={0}
+              className="ecard"
+              onClick={() => setTeamFilter(active ? 'ALL' : t.id)}
+              onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setTeamFilter(active ? 'ALL' : t.id) } }}
+              style={{
+                cursor: 'pointer',
+                borderColor: active ? 'var(--primary)' : undefined,
+                boxShadow: active ? '0 0 0 3px var(--primary-subtle)' : undefined,
+              }}
+            >
+              <div className="ecard-top">
+                <div className="ecard-user">
+                  <div className="ecard-av" style={{ background: active ? 'var(--primary)' : '#4F46E5' }}>{t.name[0]}</div>
+                  <div>
+                    <div className="ecard-name">
+                      {t.name}
+                      {active && <span className="badge badge-primary" style={{ fontSize: 10.5, padding: '2px 7px' }}>Filtered</span>}
+                    </div>
+                    <div className="ecard-sub">{t.membersCount} member(s)</div>
+                  </div>
+                </div>
+                <div className="ecard-stat">
+                  <div className="big tabular">{t.calls}</div>
+                  <div className="small">total calls</div>
+                </div>
+              </div>
+              <div className="ecard-body">
+                <div className="ecard-metrics">
+                  <div className="ecard-m"><div className="mv tabular" style={{ color: 'var(--green)' }}>{t.answered}</div><div className="ml">Answered</div></div>
+                  <div className="ecard-m"><div className="mv tabular" style={{ color: 'var(--primary)' }}>{t.converted}</div><div className="ml">Converted</div></div>
+                  <div className="ecard-m"><div className="mv tabular" style={{ color: 'var(--red)' }}>{t.missed}</div><div className="ml">Missed</div></div>
+                  <div className="ecard-m"><div className="mv tabular" style={{ color: 'var(--purple)' }}>{t.done}/{t.totalSlots}</div><div className="ml">Slots</div></div>
+                </div>
+                <div className="progress-info">
+                  <span>Click card to filter dashboard</span>
+                  <span className="tabular" style={{ fontWeight: 700 }}>{comp}% slots</span>
+                </div>
+                <div className="progress-track">
+                  <div className="progress-bar" style={{ width: `${comp}%`, background: barColor }} />
+                </div>
+              </div>
+            </div>
+          )
+        })}
       </div>
     </div>
   )
