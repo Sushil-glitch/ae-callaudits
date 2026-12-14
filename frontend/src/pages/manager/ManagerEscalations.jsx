@@ -21,9 +21,13 @@ export default function ManagerEscalations() {
       addToast('Select an employee and enter an escalation reason.', 'warning')
       return
     }
-    await escalateEmployee(selectedEmpId, user.name, reason.trim())
-    setReason('')
-    addToast('Escalation submitted to Super Admin.', 'warning')
+    try {
+      await escalateEmployee(selectedEmpId, user.name, reason.trim())
+      setReason('')
+      addToast('Escalation submitted to Super Admin.', 'warning')
+    } catch (err) {
+      addToast(err.message || 'Failed to submit escalation.', 'error')
+    }
   }
 
   return (
@@ -58,14 +62,17 @@ export default function ManagerEscalations() {
         <div className="empty-state">No escalations recorded.</div>
       ) : (
         <div className="escalation-list">
-          {store.escalations.map(esc => (
+          {store.escalations.map(esc => {
+            const empName = esc.employeeName || esc.user?.name || 'Employee'
+            const byName = esc.escalatedByName || (typeof esc.escalatedBy === 'string' ? esc.escalatedBy : esc.escalatedBy?.name) || 'Manager'
+            return (
             <div key={esc.id} className={`escalation-card ${esc.status === 'Resolved' ? 'resolved' : ''}`}>
               <div className="escalation-header">
                 <div className="escalation-left">
-                  <div className="avatar" style={{ background: esc.status === 'Resolved' ? 'var(--green)' : 'var(--red)' }}>{esc.employeeName[0]}</div>
+                  <div className="avatar" style={{ background: esc.status === 'Resolved' ? 'var(--green)' : 'var(--red)' }}>{empName[0]}</div>
                   <div>
-                    <div className="escalation-name">{esc.employeeName}</div>
-                    <div className="escalation-time"><Clock size={13} /> {esc.date} at {esc.time} &middot; By {esc.escalatedBy}</div>
+                    <div className="escalation-name">{empName}</div>
+                    <div className="escalation-time"><Clock size={13} /> {esc.date} at {esc.time} &middot; By {byName}</div>
                   </div>
                 </div>
                 <span className={`badge ${esc.status === 'Resolved' ? 'badge-done' : 'badge-missed'}`}>{esc.status}</span>
@@ -75,7 +82,8 @@ export default function ManagerEscalations() {
                 {esc.resolutionNote && <span><strong>Resolution:</strong> {esc.resolutionNote}</span>}
               </div>
             </div>
-          ))}
+            )
+          })}
         </div>
       )}
     </div>

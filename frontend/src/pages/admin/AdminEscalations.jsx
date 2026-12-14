@@ -12,10 +12,14 @@ export default function AdminEscalations() {
 
   const [notes, setNotes] = useState({})
 
-  function handleResolve(escId) {
+  async function handleResolve(escId) {
     const note = (notes[escId] || '').trim() || 'Reviewed and coaching scheduled.'
-    resolveEscalation(escId, note, user.name)
-    addToast('Escalation marked as resolved.', 'success')
+    try {
+      await resolveEscalation(escId, note, user.name)
+      addToast('Escalation marked as resolved.', 'success')
+    } catch (err) {
+      addToast(err.message || 'Failed to resolve escalation.', 'error')
+    }
   }
 
   return (
@@ -35,16 +39,19 @@ export default function AdminEscalations() {
         </div>
       ) : (
         <div className="escalation-list">
-          {store.escalations.map(esc => (
+          {store.escalations.map(esc => {
+            const empName = esc.employeeName || esc.user?.name || 'Employee'
+            const byName = esc.escalatedByName || (typeof esc.escalatedBy === 'string' ? esc.escalatedBy : esc.escalatedBy?.name) || 'Manager'
+            return (
             <div key={esc.id} className={`escalation-card ${esc.status === 'Resolved' ? 'resolved' : ''}`}>
               <div className="escalation-header">
                 <div className="escalation-left">
                   <div className="avatar" style={{ background: esc.status === 'Resolved' ? 'var(--green)' : 'var(--red)' }}>
-                    {esc.employeeName[0]}
+                    {empName[0]}
                   </div>
                   <div>
-                    <div className="escalation-name">{esc.employeeName}</div>
-                    <div className="escalation-time"><Clock size={13} /> {esc.date} at {esc.time} &middot; Escalated by {esc.escalatedBy}</div>
+                    <div className="escalation-name">{empName}</div>
+                    <div className="escalation-time"><Clock size={13} /> {esc.date} at {esc.time} &middot; Escalated by {byName}</div>
                   </div>
                 </div>
                 <span className={`badge ${esc.status === 'Resolved' ? 'badge-done' : 'badge-missed'}`}>{esc.status}</span>
@@ -69,11 +76,12 @@ export default function AdminEscalations() {
                     <button className="btn btn-green btn-sm" onClick={() => handleResolve(esc.id)}>Resolve</button>
                   </div>
                 ) : (
-                  <div><strong>Resolved by {esc.resolvedBy}:</strong> {esc.resolutionNote}</div>
+                  <div><strong>Resolved{esc.resolvedBy ? ` by ${esc.resolvedBy}` : ''}:</strong> {esc.resolutionNote}</div>
                 )}
               </div>
             </div>
-          ))}
+            )
+          })}
         </div>
       )}
     </div>

@@ -114,7 +114,20 @@ export function DataProvider({ children }) {
         tasks: tasksRes.tasks || [],
         correctionRequests: (extra.approvals || []).filter(a => a.type === 'AUDIT_CORRECTION'),
         approvals: (extra.approvals || []).filter(a => a.status === 'PENDING'),
-        escalations: extra.escalations || [],
+        escalations: (extra.escalations || []).map(e => {
+          const dt = e.createdAt ? new Date(e.createdAt) : null
+          return {
+            ...e,
+            employeeName: e.user?.name || e.employeeName || 'Employee',
+            escalatedByName: typeof e.escalatedBy === 'string' ? e.escalatedBy : (e.escalatedBy?.name || 'Manager'),
+            date: e.date || (dt ? dt.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) : '—'),
+            time: e.time || (dt ? dt.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' }) : ''),
+            slotsCompleted: e.slotsCompleted ?? 0,
+            totalCalls: e.totalCalls ?? 0,
+            slotsMissed: e.slotsMissed ?? 0,
+            pendingFollowups: e.pendingFollowups ?? 0,
+          }
+        }),
         announcements: annRes.announcements || [],
         notifications: (notifRes.notifications || []).map(n => ({ ...n, read: Boolean(n.readAt), at: new Date(n.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) })),
         automations: (extra.automations || []).map(r => ({ ...r, enabled: r.isEnabled, trigger: r.cronExpr, action: r.jobKey })),
