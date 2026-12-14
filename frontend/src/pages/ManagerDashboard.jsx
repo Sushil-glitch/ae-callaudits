@@ -15,10 +15,14 @@ export default function ManagerDashboard() {
   const { getStore, getTeamSummary, getPendingApprovals, approveMiss, escalateEmployee, triggerAlert, syncWorkbookAll } = useData()
   const { addToast } = useToast()
   const [syncingWb, setSyncingWb] = useState(false)
+  const [teamFilter, setTeamFilter] = useState('ALL')
 
   const store = getStore()
   const wbSnap = store.workbook?.snapshot
-  const summary = getTeamSummary()
+  const allSummary = getTeamSummary()
+  const summary = teamFilter === 'ALL'
+    ? allSummary
+    : allSummary.filter(s => (s.teams || []).some(t => t.id === teamFilter))
   const approvals = getPendingApprovals()
   const leaderboard = [...summary].sort((a, b) => b.calls - a.calls)
 
@@ -61,7 +65,11 @@ export default function ManagerDashboard() {
           <div className="page-title">Manager Team Overview</div>
           <div className="page-subtitle">{formatDate()} &middot; Daily Org Target: <strong className="tabular">{store.config.dailyCallTarget}</strong> calls</div>
         </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <select value={teamFilter} onChange={e => setTeamFilter(e.target.value)} aria-label="Filter by team" style={{ width: 'auto', minWidth: 160 }}>
+            <option value="ALL">All Teams ({store.teams.length})</option>
+            {store.teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
           <button
             className="btn btn-outline btn-sm"
             disabled={syncingWb}
@@ -104,7 +112,7 @@ export default function ManagerDashboard() {
             <div className="card-title"><Trophy size={17} color="var(--warning)" /> Team Leaderboard</div>
             <span className="badge badge-info">Today</span>
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: 340, overflowY: 'auto' }}>
             {leaderboard.map((emp, idx) => (
               <div key={emp.userId} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', borderRadius: 10, background: 'var(--surface-subtle)' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -132,7 +140,7 @@ export default function ManagerDashboard() {
           {approvals.length === 0 ? (
             <div className="empty-state" style={{ padding: 24 }}>No pending approvals. All caught up!</div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: 340, overflowY: 'auto' }}>
               {approvals.slice(0, 3).map((a, i) => (
                 <div key={i} style={{ padding: 12, borderRadius: 10, border: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                   <div>

@@ -54,7 +54,9 @@ export default function WorkbookDataView() {
   const [snapshot, setSnapshot] = useState(store.workbook?.snapshot || null)
   const [tab, setTab] = useState('salepoint')
   const [search, setSearch] = useState('')
+  const [teamFilter, setTeamFilter] = useState('ALL')
   const [activeOnly, setActiveOnly] = useState(false)
+  const [teamMembersOnly, setTeamMembersOnly] = useState(true)
   const [taskStatus, setTaskStatus] = useState('ALL')
   const [loading, setLoading] = useState(false)
   const [syncing, setSyncing] = useState(false)
@@ -104,9 +106,29 @@ export default function WorkbookDataView() {
 
   const q = search.trim().toLowerCase()
 
+  const teamOptions = useMemo(() => {
+    const names = new Set()
+    wbTeams.forEach(t => { if (t?.name) names.add(t.name) })
+    return [...names].sort((a, b) => a.localeCompare(b))
+  }, [wbTeams])
+
+  const userTeamsById = useMemo(() => {
+    const map = new Map()
+    wbUsers.forEach(u => {
+      if (u?.id) map.set(u.id, (u.teams || []).map(t => t.name))
+    })
+    return map
+  }, [wbUsers])
+
+  const matchesTeam = (teamsList) => {
+    if (teamFilter === 'ALL') return true
+    return (teamsList || []).some(t => (typeof t === 'string' ? t : t?.name) === teamFilter)
+  }
+
   const filteredSalepoint = useMemo(() => {
     return [...spRows]
       .filter(r => {
+        if (!matchesTeam(r.user?.teams)) return false
         if (activeOnly && !(r.totalAttempted > 0 || r.cumulative?.totalSinceMorning > 0)) return false
         if (!q) return true
         const name = (r.user?.name || '').toLowerCase()
@@ -115,7 +137,7 @@ export default function WorkbookDataView() {
         return name.includes(q) || email.includes(q) || teamNames.includes(q)
       })
       .sort((a, b) => (b.totalAttempted || 0) - (a.totalAttempted || 0) || (b.cumulative?.totalSinceMorning || 0) - (a.cumulative?.totalSinceMorning || 0))
-  }, [spRows, activeOnly, q])
+  }, [spRows, activeOnly, teamFilter, q])
 
   const eodByUserId = useMemo(() => {
     const map = new Map()
@@ -128,6 +150,7 @@ export default function WorkbookDataView() {
   const filteredReports = useMemo(() => {
     return [...repRows]
       .filter(r => {
+        if (!matchesTeam(r.user?.teams)) return false
         const eodItem = r.eodIntelligence || eodByUserId.get(r.user?.id)
         const cells = eodItem?.systemAudit?.totalCellsUpdated || 0
         const calls = eodItem?.systemAudit?.callMetrics?.totalCallsAttempted || 0
@@ -143,11 +166,15 @@ export default function WorkbookDataView() {
         const scoreB = b.status !== 'NOT_SUBMITTED' ? 2 : (b.eodIntelligence?.systemAudit?.totalCellsUpdated || 0) > 0 ? 1 : 0
         return scoreB - scoreA
       })
-  }, [repRows, eodByUserId, activeOnly, q])
+  }, [repRows, eodByUserId, activeOnly, teamFilter, q])
 
   const filteredTasks = useMemo(() => {
     return tasks.filter(t => {
       if (taskStatus !== 'ALL' && t.status !== taskStatus) return false
+      if (teamFilter !== 'ALL') {
+        const assigneeTeams = t.assignedTo?.id ? userTeamsById.get(t.assignedTo.id) : []
+        if (!matchesTeam(assigneeTeams)) return false
+      }
       if (!q) return true
       return (
         (t.title || '').toLowerCase().includes(q) ||
@@ -155,10 +182,12 @@ export default function WorkbookDataView() {
         (t.assignedBy?.name || '').toLowerCase().includes(q)
       )
     })
-  }, [tasks, taskStatus, q])
+  }, [tasks, taskStatus, teamFilter, userTeamsById, q])
 
   const filteredUsers = useMemo(() => {
     return wbUsers.filter(u => {
+      if (teamMembersOnly && (!u.teams || u.teams.length === 0)) return false
+      if (!matchesTeam(u.teams)) return false
       if (!q) return true
       const teamNames = (u.teams || []).map(t => t.name.toLowerCase()).join(' ')
       return (
@@ -167,10 +196,11 @@ export default function WorkbookDataView() {
         teamNames.includes(q)
       )
     })
-  }, [wbUsers, q])
+  }, [wbUsers, teamMembersOnly, teamFilter, q])
 
   const filteredWorkbooks = useMemo(() => {
     return workbooks.filter(w => {
+      if (teamFilter !== 'ALL' && w.styles?.teamName !== teamFilter) return false
       if (!q) return true
       return (
         (w.title || '').toLowerCase().includes(q) ||
@@ -178,7 +208,7 @@ export default function WorkbookDataView() {
         (w.styles?.teamName || '').toLowerCase().includes(q)
       )
     })
-  }, [workbooks, q])
+  }, [workbooks, teamFilter, q])
 
   const wbConn = store.workbook?.connection
 
@@ -304,10 +334,22 @@ export default function WorkbookDataView() {
           />
         </div>
 
+        <select value={teamFilter} onChange={e => setTeamFilter(e.target.value)} aria-label="Filter by team">
+          <option value="ALL">All Teams</option>
+          {teamOptions.map(name => <option key={name} value={name}>{name}</option>)}
+        </select>
+
         {(tab === 'salepoint' || tab === 'reports') && (
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer' }}>
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer', whiteSpace: 'nowrap' }}>
             <input type="checkbox" checked={activeOnly} onChange={e => setActiveOnly(e.target.checked)} />
             Active only
+          </label>
+        )}
+
+        {tab === 'org' && (
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+            <input type="checkbox" checked={teamMembersOnly} onChange={e => setTeamMembersOnly(e.target.checked)} />
+            Team members only
           </label>
         )}
 

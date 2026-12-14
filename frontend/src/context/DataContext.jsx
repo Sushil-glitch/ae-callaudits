@@ -112,7 +112,17 @@ export function DataProvider({ children }) {
         audits: auditMap,
         followups: (followupsRes.followups || []).map(f => ({ ...f, date: f.followupDate, at: new Date(f.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) })),
         tasks: tasksRes.tasks || [],
-        correctionRequests: (extra.approvals || []).filter(a => a.type === 'AUDIT_CORRECTION'),
+        correctionRequests: (extra.approvals || [])
+          .filter(a => a.type === 'AUDIT_CORRECTION')
+          .map(a => ({
+            ...a,
+            userId: a.requesterId || a.userId,
+            empName: a.requester?.name || a.empName || 'Employee',
+            date: a.submission?.auditDate || a.date || '—',
+            slotLabel: a.submission?.slot?.label || a.slotId || '—',
+            proposedCalls: a.proposedMetrics?.totalCalls ?? a.proposedCalls ?? 0,
+            statusLabel: a.status === 'APPROVED' ? 'Approved' : a.status === 'REJECTED' ? 'Rejected' : 'Pending',
+          })),
         approvals: (extra.approvals || []).filter(a => a.status === 'PENDING'),
         escalations: (extra.escalations || []).map(e => {
           const dt = e.createdAt ? new Date(e.createdAt) : null
@@ -373,6 +383,7 @@ export function DataProvider({ children }) {
         userId: emp.id,
         name: emp.name,
         avatarColor: emp.avatarColor,
+        teams: emp.teams || [],
         calls, answered, converted, unanswered, ignored, sales, done, slotsMissed,
         totalSlots: store.config.slots.length,
         data: rec,
@@ -397,7 +408,7 @@ export function DataProvider({ children }) {
   return (
     <DataContext.Provider value={{
       version, loading, syncFromApi, getStore, getEmpAudit,
-      submitSlot, markMissed, approveMiss, submitCorrection,
+      submitSlot, markMissed, approveMiss, submitCorrection, reviewCorrection: approveMiss,
       addFollowup, completeFollowup, deleteFollowup,
       assignTask, updateTaskStatus,
       escalateEmployee, triggerAlert, resolveEscalation,

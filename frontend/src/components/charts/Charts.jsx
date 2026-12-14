@@ -61,68 +61,74 @@ export function ProgressRing({ value = 0, max = 100, size = 120, strokeWidth = 1
 export function BarChart({ items = [], height = 210 }) {
   const [hovered, setHovered] = useState(null)
   const maxVal = Math.max(...items.flatMap(i => [i.calls || 0, i.answered || 0, i.converted || 0]), 10)
+  const svgW = Math.max(640, items.length * 80 + 48)
+  const plotW = svgW - 64
 
   return (
     <div style={{ position: 'relative' }}>
-      <svg viewBox={`0 0 640 ${height}`} style={{ width: '100%', height: 'auto', display: 'block' }}>
-        <defs>
-          <linearGradient id="barBlue" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#3B82F6" />
-            <stop offset="100%" stopColor="#2563EB" />
-          </linearGradient>
-          <linearGradient id="barIndigo" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#818CF8" />
-            <stop offset="100%" stopColor="#6366F1" />
-          </linearGradient>
-          <linearGradient id="barTeal" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#2DD4BF" />
-            <stop offset="100%" stopColor="#0D9488" />
-          </linearGradient>
-        </defs>
+      <div style={{ overflowX: 'auto' }}>
+        <svg viewBox={`0 0 ${svgW} ${height}`} style={{ width: items.length > 7 ? `${svgW}px` : '100%', height: 'auto', display: 'block', minWidth: '100%' }}>
+          <defs>
+            <linearGradient id="barBlue" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#3B82F6" />
+              <stop offset="100%" stopColor="#2563EB" />
+            </linearGradient>
+            <linearGradient id="barIndigo" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#818CF8" />
+              <stop offset="100%" stopColor="#6366F1" />
+            </linearGradient>
+            <linearGradient id="barTeal" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#2DD4BF" />
+              <stop offset="100%" stopColor="#0D9488" />
+            </linearGradient>
+          </defs>
 
-        {[0.25, 0.5, 0.75, 1].map((t, idx) => {
-          const y = height - 32 - t * (height - 52)
-          return (
-            <g key={idx}>
-              <line x1="36" y1={y} x2="624" y2={y} stroke="var(--border)" strokeDasharray="3 3" strokeOpacity="0.7" />
-              <text x="6" y={y + 4} fill="var(--text-muted)" fontSize="10" className="tabular">
-                {Math.round(maxVal * t)}
-              </text>
-            </g>
-          )
-        })}
+          {[0.25, 0.5, 0.75, 1].map((t, idx) => {
+            const y = height - 32 - t * (height - 52)
+            return (
+              <g key={idx}>
+                <line x1="36" y1={y} x2={svgW - 16} y2={y} stroke="var(--border)" strokeDasharray="3 3" strokeOpacity="0.7" />
+                <text x="6" y={y + 4} fill="var(--text-muted)" fontSize="10" className="tabular">
+                  {Math.round(maxVal * t)}
+                </text>
+              </g>
+            )
+          })}
 
-        {items.map((item, idx) => {
-          const groupW = 560 / Math.max(items.length, 1)
-          const gx = 52 + idx * groupW + groupW * 0.2
-          const barW = Math.min(34, groupW * 0.22)
-          const bars = [
-            { key: 'Calls', val: item.calls || 0, fill: 'url(#barBlue)' },
-            { key: 'Answered', val: item.answered || 0, fill: 'url(#barIndigo)' },
-            { key: 'Converted', val: item.converted || 0, fill: 'url(#barTeal)' },
-          ]
-          return (
-            <g key={item.name} onMouseEnter={() => setHovered(item)} onMouseLeave={() => setHovered(null)}>
-              {bars.map((b, bi) => {
-                const bh = Math.max(4, (b.val / maxVal) * (height - 52))
-                const bx = gx + bi * (barW + 6)
-                const by = height - 32 - bh
-                return (
-                  <g key={b.key}>
-                    <rect x={bx} y={by} width={barW} height={bh} rx="5" fill={b.fill} style={{ transition: 'height 0.35s ease, y 0.35s ease' }} />
-                    <text x={bx + barW / 2} y={by - 5} textAnchor="middle" fill="var(--text-secondary)" fontSize="10" fontWeight="700" className="tabular">
-                      {b.val}
-                    </text>
-                  </g>
-                )
-              })}
-              <text x={gx + barW * 1.5 + 6} y={height - 10} textAnchor="middle" fill="var(--text)" fontSize="12" fontWeight="700">
-                {item.name}
-              </text>
-            </g>
-          )
-        })}
-      </svg>
+          {items.map((item, idx) => {
+            const groupW = plotW / Math.max(items.length, 1)
+            const barW = Math.min(24, Math.max(10, groupW * 0.22))
+            const totalBarsW = barW * 3 + 12
+            const gx = 48 + idx * groupW + Math.max(0, (groupW - totalBarsW) / 2)
+            const label = (item.name || '').length > 10 ? `${item.name.slice(0, 9)}…` : (item.name || '')
+            const bars = [
+              { key: 'Calls', val: item.calls || 0, fill: 'url(#barBlue)' },
+              { key: 'Answered', val: item.answered || 0, fill: 'url(#barIndigo)' },
+              { key: 'Converted', val: item.converted || 0, fill: 'url(#barTeal)' },
+            ]
+            return (
+              <g key={`${item.name}_${idx}`} onMouseEnter={() => setHovered(item)} onMouseLeave={() => setHovered(null)}>
+                {bars.map((b, bi) => {
+                  const bh = Math.max(4, (b.val / maxVal) * (height - 52))
+                  const bx = gx + bi * (barW + 6)
+                  const by = height - 32 - bh
+                  return (
+                    <g key={b.key}>
+                      <rect x={bx} y={by} width={barW} height={bh} rx="5" fill={b.fill} style={{ transition: 'height 0.35s ease, y 0.35s ease' }} />
+                      <text x={bx + barW / 2} y={by - 5} textAnchor="middle" fill="var(--text-secondary)" fontSize="10" fontWeight="700" className="tabular">
+                        {b.val}
+                      </text>
+                    </g>
+                  )
+                })}
+                <text x={gx + totalBarsW / 2} y={height - 10} textAnchor="middle" fill="var(--text)" fontSize="11" fontWeight="700">
+                  {label}
+                </text>
+              </g>
+            )
+          })}
+        </svg>
+      </div>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 10, flexWrap: 'wrap', gap: 10 }}>
         <div style={{ display: 'flex', gap: 16, fontSize: 12, color: 'var(--text-secondary)' }}>
