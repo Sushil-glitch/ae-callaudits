@@ -48,7 +48,9 @@ async function requireAuth(req, res, next) {
       avatarColor: user.avatarColor,
       title: user.title,
       teamIds: user.teamMemberships.map(m => m.teamId),
-      managedTeamIds: user.managedTeams.map(t => t.id),
+      managedTeamIds: user.role.name === 'MANAGER'
+        ? [...new Set([...user.managedTeams.map(t => t.id), ...user.teamMemberships.map(m => m.teamId)])]
+        : user.managedTeams.map(t => t.id),
     }
     next()
   } catch {
