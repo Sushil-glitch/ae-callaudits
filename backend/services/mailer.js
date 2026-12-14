@@ -33,13 +33,16 @@ async function getFallbackTransporter() {
   return etheralTransporter
 }
 
-async function sendMail({ to, subject, text, html }) {
-  const from = process.env.SMTP_FROM || `AuditFlow HR <${process.env.SMTP_USER || 'hr@auditflow.local'}>`
+async function sendMail({ to, subject, text, html, fromName, replyTo }) {
+  const smtpAddr = process.env.SMTP_USER || 'hr@auditflow.local'
+  const from = fromName
+    ? `${fromName} (via AuditFlow) <${smtpAddr}>`
+    : (process.env.SMTP_FROM || `AuditFlow <${smtpAddr}>`)
   const primary = getSmtpTransporter()
 
   if (primary) {
     try {
-      const info = await primary.sendMail({ from, to, subject, text, html })
+      const info = await primary.sendMail({ from, to, subject, text, html, ...(replyTo ? { replyTo } : {}) })
       return { sent: true, mode: 'smtp', messageId: info.messageId }
     } catch (err) {
       console.warn('[Mailer] Primary SMTP failed, using fallback:', err.message)
@@ -48,7 +51,7 @@ async function sendMail({ to, subject, text, html }) {
 
   try {
     const fallback = await getFallbackTransporter()
-    const info = await fallback.sendMail({ from, to, subject, text, html })
+    const info = await fallback.sendMail({ from, to, subject, text, html, ...(replyTo ? { replyTo } : {}) })
     const previewUrl = nodemailer.getTestMessageUrl(info)
     console.log(`[Mailer Fallback] To: ${to} | Subject: ${subject} | Preview: ${previewUrl}`)
     return { sent: true, mode: 'ethereal_fallback', messageId: info.messageId, previewUrl }

@@ -13,12 +13,12 @@ export default function AdminEscalations() {
   const [notes, setNotes] = useState({})
 
   async function handleResolve(escId) {
-    const note = (notes[escId] || '').trim() || 'Reviewed and coaching scheduled.'
+    const note = (notes[escId] || '').trim() || 'Reviewed and accepted. Escalation notice sent to employee.'
     try {
       await resolveEscalation(escId, note, user.name)
-      addToast('Escalation marked as resolved.', 'success')
+      addToast('Escalation accepted and email sent to employee via manager.', 'success')
     } catch (err) {
-      addToast(err.message || 'Failed to resolve escalation.', 'error')
+      addToast(err.message || 'Failed to accept escalation.', 'error')
     }
   }
 
@@ -54,7 +54,9 @@ export default function AdminEscalations() {
                     <div className="escalation-time"><Clock size={13} /> {esc.date} at {esc.time} &middot; Escalated by {byName}</div>
                   </div>
                 </div>
-                <span className={`badge ${esc.status === 'Resolved' ? 'badge-done' : 'badge-missed'}`}>{esc.status}</span>
+                <span className={`badge ${esc.status === 'Resolved' ? 'badge-done' : 'badge-missed'}`}>
+                  {esc.status === 'Resolved' ? 'Accepted & Sent' : 'Pending Approval'}
+                </span>
               </div>
 
               <div className="escalation-body">
@@ -69,11 +71,11 @@ export default function AdminEscalations() {
                 {esc.status === 'Open' ? (
                   <div style={{ display: 'flex', gap: 8, flex: '1 1 260px', maxWidth: 460 }}>
                     <input
-                      placeholder="Resolution note..."
+                      placeholder="Approval / coaching note..."
                       value={notes[esc.id] || ''}
                       onChange={e => setNotes(p => ({ ...p, [esc.id]: e.target.value }))}
                     />
-                    <button className="btn btn-green btn-sm" onClick={() => handleResolve(esc.id)}>Resolve</button>
+                    <button className="btn btn-green btn-sm" onClick={() => handleResolve(esc.id)}>Accept &amp; Send Mail</button>
                   </div>
                 ) : (
                   <div><strong>Resolved{esc.resolvedBy ? ` by ${esc.resolvedBy}` : ''}:</strong> {esc.resolutionNote}</div>

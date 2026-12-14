@@ -191,48 +191,79 @@ escalationsRouter.post('/', requireAuth, requireRole('MANAGER', 'SUPER_ADMIN'), 
   const emp = await prisma.user.findUnique({ where: { id: req.body.userId } })
   if (!emp) return res.status(404).json({ error: 'Employee not found' })
 
-  const { escalation, notification } = await prisma.$transaction(async (tx) => {
+  const { escalation, adminNotifications } = await prisma.$transaction(async (tx) => {
     const e = await tx.escalation.create({
       data: { userId: emp.id, escalatedById: req.user.id, reason: req.body.reason.trim() },
+      include: { user: { select: { id: true, name: true } }, escalatedBy: { select: { id: true, name: true } } },
     })
-    const notif = await tx.notification.create({
-      data: {
-        userId: emp.id,
-        title: 'Performance Escalation Notice',
-        message: `${req.user.name} raised an escalation: ${e.reason}`,
-        type: 'warning',
-      },
+    const admins = await tx.user.findMany({
+      where: { deletedAt: null, isActive: true, role: { name: 'SUPER_ADMIN' } },
+      select: { id: true },
     })
+    const adminNotifs = await Promise.all(
+      admins.map(a =>
+        tx.notification.create({
+          data: {
+            userId: a.id,
+            title: 'Escalation Pending Approval',
+            message: `${req.user.name} escalated ${emp.name}: ${e.reason}`,
+            type: 'warning',
+          },
+        })
+      )
+    )
     await enqueueSyncEvent(tx, 'Escalation', e.id, 'ESCALATION_CREATED', e)
-    await recordActivity(tx, req.user, `Escalated ${emp.name}`)
-    return { escalation: e, notification: notif }
+    await recordActivity(tx, req.user, `Submitted escalation for ${emp.name} (pending Super Admin)`)
+    return { escalation: e, adminNotifications: adminNotifs }
   })
   req.app.get('io')?.emit('escalation:updated', escalation)
-  req.app.get('io')?.to(`user:${emp.id}`).emit('notification:new', notification)
-  if (emp.email) {
-    sendMail({
-      to: emp.email,
-      subject: 'AuditFlow — Performance Escalation Notice',
-      text: `Hello ${emp.name},\n\nAn escalation has been raised by ${req.user.name}:\nReason: ${escalation.reason}`,
-    }).catch(() => {})
-  }
+  adminNotifications.forEach(n => req.app.get('io')?.to(`user:${n.userId}`).emit('notification:new', n))
   res.status(201).json({ escalation })
 })
 
 escalationsRouter.post('/:id/resolve', requireAuth, requireRole('SUPER_ADMIN'), validate(z.object({
   resolutionNote: z.string().min(3).max(500),
 })), async (req, res) => {
-  const escalation = await prisma.$transaction(async (tx) => {
+  const existing = await prisma.escalation.findUnique({ where: { id: req.params.id } })
+  if (!existing) return res.status(404).json({ error: 'Escalation not found' })
+  if (existing.status === 'Resolved') return res.status(400).json({ error: 'Escalation already accepted' })
+
+  const { escalation, notification } = await prisma.$transaction(async (tx) => {
     const e = await tx.escalation.update({
       where: { id: req.params.id },
       data: { status: 'Resolved', resolutionNote: req.body.resolutionNote.trim(), resolvedAt: new Date() },
+      include: {
+        user: { select: { id: true, name: true, email: true } },
+        escalatedBy: { select: { id: true, name: true, email: true } },
+      },
+    })
+    const notif = await tx.notification.create({
+      data: {
+        userId: e.userId,
+        title: 'Performance Escalation Notice',
+        message: `Escalation from ${e.escalatedBy?.name || 'Manager'} (accepted by ${req.user.name}): ${e.reason}`,
+        type: 'warning',
+      },
     })
     await enqueueSyncEvent(tx, 'Escalation', e.id, 'ESCALATION_RESOLVED', e)
-    await recordActivity(tx, req.user, `Resolved escalation ${e.id}`)
-    return e
+    await recordActivity(tx, req.user, `Accepted escalation for ${e.user?.name || e.userId} and notified via ${e.escalatedBy?.name || 'Manager'}`)
+    return { escalation: e, notification: notif }
   })
+
   req.app.get('io')?.emit('escalation:updated', escalation)
-  res.json({ escalation })
+  req.app.get('io')?.to(`user:${escalation.userId}`).emit('notification:new', notification)
+
+  let mailResult = { sent: false, reason: 'Employee has no email' }
+  if (escalation.user?.email) {
+    mailResult = await sendMail({
+      to: escalation.user.email,
+      fromName: escalation.escalatedBy?.name || 'Manager',
+      replyTo: escalation.escalatedBy?.email || undefined,
+      subject: 'AuditFlow — Performance Escalation Notice',
+      text: `Hello ${escalation.user.name},\n\nAn escalation raised by your Manager (${escalation.escalatedBy?.name || 'Manager'}) has been reviewed and approved by Super Admin (${req.user.name}).\n\nReason: ${escalation.reason}\nNote: ${escalation.resolutionNote}\n\nPlease connect with your manager to address this promptly.\n\nRegards,\n${escalation.escalatedBy?.name || 'AuditFlow Manager'}`,
+    })
+  }
+  res.json({ escalation, mailResult })
 })
 
 // --- NOTIFICATIONS ---
