@@ -112,16 +112,19 @@ export default function MissedCorrections() {
           <tbody>
             {myCorrections.length === 0 ? (
               <tr><td colSpan="6" className="tbl-empty">No correction requests submitted yet.</td></tr>
-            ) : myCorrections.map(c => (
+            ) : myCorrections.map(c => {
+              const statusText = c.statusLabel || (c.status === 'APPROVED' ? 'Approved' : c.status === 'REJECTED' ? 'Rejected' : c.status === 'PENDING' ? 'Pending' : c.status)
+              return (
               <tr key={c.id}>
                 <td>{c.date}</td>
-                <td>{c.slotId.toUpperCase()}</td>
+                <td>{c.slotLabel || (c.slotId ? String(c.slotId).toUpperCase() : '—')}</td>
                 <td style={{ fontWeight: 700 }}>{c.proposedCalls}</td>
                 <td>{c.reason}</td>
-                <td><span className={`badge ${c.status === 'Approved' ? 'badge-done' : c.status === 'Rejected' ? 'badge-missed' : 'badge-warning'}`}>{c.status}</span></td>
+                <td><span className={`badge ${statusText === 'Approved' ? 'badge-done' : statusText === 'Rejected' ? 'badge-missed' : 'badge-warning'}`}>{statusText}</span></td>
                 <td>{c.reviewedBy || '—'}</td>
               </tr>
-            ))}
+              )
+            })}
           </tbody>
         </table>
       </div>

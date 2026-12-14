@@ -47,7 +47,7 @@ export function DataProvider({ children }) {
     setLoading(true)
     try {
       const today = getTodayIst()
-      const [settingsRes, slotsRes, auditsRes, followupsRes, tasksRes, notifRes, annRes, teamsRes] = await Promise.all([
+      const [settingsRes, slotsRes, auditsRes, followupsRes, tasksRes, notifRes, annRes, teamsRes, approvalsRes] = await Promise.all([
         apiFetch('/settings'),
         apiFetch(`/audit-slots?date=${today}`),
         apiFetch('/audits?pageSize=100'),
@@ -56,19 +56,18 @@ export function DataProvider({ children }) {
         apiFetch('/notifications'),
         apiFetch('/announcements'),
         apiFetch('/teams'),
+        apiFetch('/approvals'),
       ])
 
-      const extra = {}
+      const extra = { approvals: approvalsRes.approvals || [] }
       if (user.role === 'manager' || user.role === 'admin') {
-        const [usersRes, approvalsRes, escRes, logsRes, wbRes] = await Promise.all([
+        const [usersRes, escRes, logsRes, wbRes] = await Promise.all([
           apiFetch('/users'),
-          apiFetch('/approvals'),
           apiFetch('/escalations'),
           apiFetch('/activity-logs?limit=100'),
           apiFetch('/workbook'),
         ])
         extra.users = usersRes.users || []
-        extra.approvals = approvalsRes.approvals || []
         extra.escalations = escRes.escalations || []
         extra.activityLogs = logsRes.logs || []
         extra.workbook = wbRes
@@ -86,9 +85,10 @@ export function DataProvider({ children }) {
       ;(auditsRes.items || []).forEach(sub => {
         const key = `${sub.userId}_${sub.auditDate}`
         if (!auditMap[key]) auditMap[key] = { userId: sub.userId, date: sub.auditDate, slots: {} }
+        const isMissedAudit = sub.status === 'MISSED' || (Boolean(sub.missReason) && (sub.status === 'APPROVED' || sub.status === 'REJECTED'))
         auditMap[key].slots[sub.slot.id] = {
           submissionId: sub.id,
-          status: sub.status === 'MISSED' ? 'missed' : ['SUBMITTED', 'LATE', 'APPROVED', 'UNDER_REVIEW'].includes(sub.status) ? 'submitted' : 'pending',
+          status: isMissedAudit ? 'missed' : ['SUBMITTED', 'LATE', 'APPROVED', 'UNDER_REVIEW'].includes(sub.status) ? 'submitted' : 'pending',
           rawStatus: sub.status,
           data: sub.metrics || {},
           missReason: sub.missReason || '',
@@ -122,6 +122,7 @@ export function DataProvider({ children }) {
             slotLabel: a.submission?.slot?.label || a.slotId || '—',
             proposedCalls: a.proposedMetrics?.totalCalls ?? a.proposedCalls ?? 0,
             statusLabel: a.status === 'APPROVED' ? 'Approved' : a.status === 'REJECTED' ? 'Rejected' : 'Pending',
+            reviewedBy: a.reviewer?.name || null,
           })),
         approvals: (extra.approvals || []).filter(a => a.status === 'PENDING'),
         escalations: (extra.escalations || []).map(e => {
@@ -419,12 +420,14 @@ export function DataProvider({ children }) {
   const getPendingApprovals = useCallback(() => {
     return (store.approvals || []).map(a => ({
       id: a.id,
+      type: a.type,
       userId: a.requesterId,
       empName: a.requester?.name || 'Employee',
       avatarColor: a.requester?.avatarColor,
       date: a.submission?.auditDate,
       slotId: a.submission?.slotId,
       slotLabel: a.submission?.slot?.label || 'Slot',
+      proposedCalls: a.proposedMetrics?.totalCalls ?? null,
       reason: a.reason,
     }))
   }, [store])

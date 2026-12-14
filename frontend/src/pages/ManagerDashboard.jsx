@@ -60,8 +60,13 @@ export default function ManagerDashboard() {
   })
 
   async function handleApproval(a, approved) {
-    await approveMiss(a.id, approved)
-    addToast(`${approved ? 'Approved' : 'Rejected'} missed slot for ${a.empName}.`, approved ? 'success' : 'info')
+    try {
+      await approveMiss(a.id, approved)
+      const label = a.type === 'AUDIT_CORRECTION' ? 'correction request' : 'missed slot'
+      addToast(`${approved ? 'Approved' : 'Rejected'} ${label} for ${a.empName}.`, approved ? 'success' : 'info')
+    } catch (err) {
+      addToast(err.message || 'Failed to submit decision.', 'error')
+    }
   }
 
   return (

@@ -184,6 +184,7 @@ auditsRouter.post('/miss', requireAuth, validate(z.object({
       return { sub, approval }
     })
 
+    req.app.get('io')?.emit('audit:submitted', { userId: req.user.id, auditDate, slotId: slot.id, status: 'MISSED' })
     res.status(201).json(result)
   } catch (err) {
     res.status(500).json({ error: err.message })
@@ -227,11 +228,13 @@ auditsRouter.post('/correction', requireAuth, validate(z.object({
   }
 })
 
-// --- APPROVALS (Manager & Super Admin) ---
-approvalsRouter.get('/', requireAuth, requireRole('MANAGER', 'SUPER_ADMIN'), async (req, res) => {
+// --- APPROVALS (Employee sees own, Manager sees team, Super Admin sees all) ---
+approvalsRouter.get('/', requireAuth, requireRole('EMPLOYEE', 'MANAGER', 'SUPER_ADMIN'), async (req, res) => {
   const where = {}
   if (req.query.status) where.status = req.query.status
-  if (req.user.role === 'MANAGER') {
+  if (req.user.role === 'EMPLOYEE') {
+    where.requesterId = req.user.id
+  } else if (req.user.role === 'MANAGER') {
     const members = await prisma.teamMember.findMany({
       where: { teamId: { in: req.user.managedTeamIds.length ? req.user.managedTeamIds : ['00000000-0000-0000-0000-000000000000'] } },
       select: { userId: true },
@@ -242,6 +245,7 @@ approvalsRouter.get('/', requireAuth, requireRole('MANAGER', 'SUPER_ADMIN'), asy
     where,
     include: {
       requester: { select: { id: true, name: true, avatarColor: true } },
+      reviewer: { select: { id: true, name: true } },
       submission: { include: { slot: true, metrics: true } },
     },
     orderBy: { createdAt: 'desc' },

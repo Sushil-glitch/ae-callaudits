@@ -11,8 +11,13 @@ export default function ManagerApprovals() {
   const approvals = getPendingApprovals()
 
   async function handleDecision(a, approved) {
-    await approveMiss(a.id, approved)
-    addToast(`${approved ? 'Approved' : 'Rejected'} missed slot for ${a.empName}.`, approved ? 'success' : 'info')
+    try {
+      await approveMiss(a.id, approved)
+      const label = a.type === 'AUDIT_CORRECTION' ? 'correction request' : 'missed slot'
+      addToast(`${approved ? 'Approved' : 'Rejected'} ${label} for ${a.empName}.`, approved ? 'success' : 'info')
+    } catch (err) {
+      addToast(err.message || 'Failed to submit decision.', 'error')
+    }
   }
 
   return (
@@ -39,6 +44,9 @@ export default function ManagerApprovals() {
                   <div className="avatar-sm" style={{ background: a.avatarColor || '#2563EB' }}>{a.empName[0]}</div>
                   <span className="approval-name">{a.empName}</span>
                   <span className="approval-slot">{a.date} &middot; {a.slotLabel}</span>
+                  <span className={`badge ${a.type === 'AUDIT_CORRECTION' ? 'badge-primary' : 'badge-warning'}`}>
+                    {a.type === 'AUDIT_CORRECTION' ? `Correction (${a.proposedCalls ?? 0} calls)` : 'Missed Slot'}
+                  </span>
                 </div>
                 <div className="approval-reason">&ldquo;{a.reason}&rdquo;</div>
               </div>

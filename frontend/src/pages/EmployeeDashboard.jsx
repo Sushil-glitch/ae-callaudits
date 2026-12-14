@@ -41,13 +41,13 @@ export default function EmployeeDashboard() {
   const dailyTarget = Math.round((store.config.dailyCallTarget || 160) / Math.max(store.users.filter(u => u.role === 'employee').length, 1))
   const remainingCalls = Math.max(0, dailyTarget - totalCalls)
 
-  function handleSubmitSlot(slotId, formData) {
+  async function handleSubmitSlot(slotId, formData) {
     const calls = parseInt(formData.totalCalls, 10)
     if (!calls || calls <= 0) {
       addToast('Please enter total calls greater than 0.', 'warning')
       return
     }
-    const res = submitSlot(user.id, slotId, formData, today)
+    const res = await submitSlot(user.id, slotId, formData, today)
     if (res?.success === false) {
       addToast(res.error, 'error')
       return
@@ -60,17 +60,18 @@ export default function EmployeeDashboard() {
     setMissReason('')
   }
 
-  function handleSendMiss() {
-    if (!missReason.trim()) {
-      addToast('Please provide a reason for missing this slot.', 'warning')
+  async function handleSendMiss() {
+    const trimmed = missReason.trim()
+    if (trimmed.length < 5) {
+      addToast('Please provide at least 5 characters explaining why this slot was missed.', 'warning')
       return
     }
-    const res = markMissed(user.id, missModal.slotId, missReason.trim(), today)
-    setMissModal({ open: false, slotId: null })
+    const res = await markMissed(user.id, missModal.slotId, trimmed, today)
     if (res?.success === false) {
       addToast(res.error, 'error')
       return
     }
+    setMissModal({ open: false, slotId: null })
     addToast('Missed slot reason submitted. Awaiting manager approval.', 'info')
   }
 
