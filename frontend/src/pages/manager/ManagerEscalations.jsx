@@ -74,7 +74,9 @@ export default function ManagerEscalations() {
                     <div className="escalation-time"><Clock size={13} /> {esc.date} at {esc.time} &middot; By {byName}</div>
                   </div>
                 </div>
-                <span className={`badge ${esc.status === 'Resolved' ? 'badge-done' : 'badge-missed'}`}>{esc.status}</span>
+                <span className={`badge ${esc.status === 'Resolved' ? 'badge-done' : esc.status === 'Declined' ? 'badge-warning' : 'badge-missed'}`}>
+                  {esc.status === 'Resolved' ? 'Accepted & Sent' : esc.status === 'Declined' ? 'Declined' : 'Pending Approval'}
+                </span>
               </div>
               <div className="escalation-note">
                 <span><strong>Reason:</strong> {esc.reason}</span>

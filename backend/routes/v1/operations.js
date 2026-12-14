@@ -238,35 +238,56 @@ escalationsRouter.post('/', requireAuth, requireRole('MANAGER', 'SUPER_ADMIN'), 
 
 escalationsRouter.post('/:id/resolve', requireAuth, requireRole('SUPER_ADMIN'), validate(z.object({
   resolutionNote: z.string().min(3).max(500),
+  action: z.enum(['accept', 'decline']).default('accept'),
 })), async (req, res) => {
   const existing = await prisma.escalation.findUnique({ where: { id: req.params.id } })
   if (!existing) return res.status(404).json({ error: 'Escalation not found' })
-  if (existing.status === 'Resolved') return res.status(400).json({ error: 'Escalation already accepted' })
+  if (existing.status !== 'Open') return res.status(400).json({ error: 'Escalation already reviewed' })
+
+  const isDecline = req.body.action === 'decline'
+  const nextStatus = isDecline ? 'Declined' : 'Resolved'
 
   const { escalation, notification } = await prisma.$transaction(async (tx) => {
     const e = await tx.escalation.update({
       where: { id: req.params.id },
-      data: { status: 'Resolved', resolutionNote: req.body.resolutionNote.trim(), resolvedAt: new Date() },
+      data: { status: nextStatus, resolutionNote: req.body.resolutionNote.trim(), resolvedAt: new Date() },
       include: {
         user: { select: { id: true, name: true, email: true } },
         escalatedBy: { select: { id: true, name: true, email: true } },
       },
     })
     const notif = await tx.notification.create({
-      data: {
-        userId: e.userId,
-        title: 'Performance Escalation Notice',
-        message: `Escalation from ${e.escalatedBy?.name || 'Manager'} (accepted by ${req.user.name}): ${e.reason}`,
-        type: 'warning',
-      },
+      data: isDecline
+        ? {
+            userId: e.escalatedById,
+            title: 'Escalation Declined',
+            message: `Super Admin ${req.user.name} declined escalation for ${e.user?.name || 'employee'}: ${e.resolutionNote}`,
+            type: 'info',
+          }
+        : {
+            userId: e.userId,
+            title: 'Performance Escalation Notice',
+            message: `Escalation from ${e.escalatedBy?.name || 'Manager'} (accepted by ${req.user.name}): ${e.reason}`,
+            type: 'warning',
+          },
     })
-    await enqueueSyncEvent(tx, 'Escalation', e.id, 'ESCALATION_RESOLVED', e)
-    await recordActivity(tx, req.user, `Accepted escalation for ${e.user?.name || e.userId} and notified via ${e.escalatedBy?.name || 'Manager'}`)
+    await enqueueSyncEvent(tx, 'Escalation', e.id, isDecline ? 'ESCALATION_DECLINED' : 'ESCALATION_RESOLVED', e)
+    await recordActivity(
+      tx,
+      req.user,
+      isDecline
+        ? `Declined escalation for ${e.user?.name || e.userId}`
+        : `Accepted escalation for ${e.user?.name || e.userId} and notified via ${e.escalatedBy?.name || 'Manager'}`
+    )
     return { escalation: e, notification: notif }
   })
 
   req.app.get('io')?.emit('escalation:updated', escalation)
-  req.app.get('io')?.to(`user:${escalation.userId}`).emit('notification:new', notification)
+  req.app.get('io')?.to(`user:${isDecline ? escalation.escalatedById : escalation.userId}`).emit('notification:new', notification)
+
+  if (isDecline) {
+    return res.json({ escalation, mailResult: { sent: false, reason: 'Escalation declined by Super Admin' } })
+  }
 
   let mailResult = { sent: false, reason: 'Employee has no email' }
   if (escalation.user?.email) {

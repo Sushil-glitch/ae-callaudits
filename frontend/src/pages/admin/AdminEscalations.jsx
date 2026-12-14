@@ -12,13 +12,19 @@ export default function AdminEscalations() {
 
   const [notes, setNotes] = useState({})
 
-  async function handleResolve(escId) {
-    const note = (notes[escId] || '').trim() || 'Reviewed and accepted. Escalation notice sent to employee.'
+  async function handleResolve(escId, action = 'accept') {
+    const isDecline = action === 'decline'
+    const note = (notes[escId] || '').trim() || (isDecline ? 'Declined by Super Admin.' : 'Reviewed and accepted. Escalation notice sent to employee.')
     try {
-      await resolveEscalation(escId, note, user.name)
-      addToast('Escalation accepted and email sent to employee via manager.', 'success')
+      await resolveEscalation(escId, note, user.name, action)
+      addToast(
+        isDecline
+          ? 'Escalation declined. Manager notified in-app (no email sent to employee).'
+          : 'Escalation accepted and email sent to employee via manager.',
+        isDecline ? 'info' : 'success'
+      )
     } catch (err) {
-      addToast(err.message || 'Failed to accept escalation.', 'error')
+      addToast(err.message || 'Failed to update escalation.', 'error')
     }
   }
 
@@ -54,8 +60,8 @@ export default function AdminEscalations() {
                     <div className="escalation-time"><Clock size={13} /> {esc.date} at {esc.time} &middot; Escalated by {byName}</div>
                   </div>
                 </div>
-                <span className={`badge ${esc.status === 'Resolved' ? 'badge-done' : 'badge-missed'}`}>
-                  {esc.status === 'Resolved' ? 'Accepted & Sent' : 'Pending Approval'}
+                <span className={`badge ${esc.status === 'Resolved' ? 'badge-done' : esc.status === 'Declined' ? 'badge-warning' : 'badge-missed'}`}>
+                  {esc.status === 'Resolved' ? 'Accepted & Sent' : esc.status === 'Declined' ? 'Declined' : 'Pending Approval'}
                 </span>
               </div>
 
@@ -69,16 +75,18 @@ export default function AdminEscalations() {
               <div className="escalation-note">
                 <div><strong>Reason:</strong> {esc.reason}</div>
                 {esc.status === 'Open' ? (
-                  <div style={{ display: 'flex', gap: 8, flex: '1 1 260px', maxWidth: 460 }}>
+                  <div style={{ display: 'flex', gap: 8, flex: '1 1 280px', maxWidth: 520, flexWrap: 'wrap' }}>
                     <input
-                      placeholder="Approval / coaching note..."
+                      placeholder="Approval / decline note..."
                       value={notes[esc.id] || ''}
                       onChange={e => setNotes(p => ({ ...p, [esc.id]: e.target.value }))}
+                      style={{ flex: 1, minWidth: 160 }}
                     />
-                    <button className="btn btn-green btn-sm" onClick={() => handleResolve(esc.id)}>Accept &amp; Send Mail</button>
+                    <button type="button" className="btn btn-green btn-sm" onClick={() => handleResolve(esc.id, 'accept')}>Accept &amp; Send Mail</button>
+                    <button type="button" className="btn btn-red btn-sm" onClick={() => handleResolve(esc.id, 'decline')}>Decline</button>
                   </div>
                 ) : (
-                  <div><strong>Resolved{esc.resolvedBy ? ` by ${esc.resolvedBy}` : ''}:</strong> {esc.resolutionNote}</div>
+                  <div><strong>{esc.status === 'Declined' ? 'Declined' : 'Accepted'}{esc.resolvedBy ? ` by ${esc.resolvedBy}` : ''}:</strong> {esc.resolutionNote}</div>
                 )}
               </div>
             </div>

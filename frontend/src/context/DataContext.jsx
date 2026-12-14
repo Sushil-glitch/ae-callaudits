@@ -271,8 +271,8 @@ export function DataProvider({ children }) {
     await syncFromApi()
   }, [store.audits, syncFromApi])
 
-  const resolveEscalation = useCallback(async (escId, resolutionNote) => {
-    await apiFetch(`/escalations/${escId}/resolve`, { method: 'POST', body: JSON.stringify({ resolutionNote }) })
+  const resolveEscalation = useCallback(async (escId, resolutionNote, _by, action = 'accept') => {
+    await apiFetch(`/escalations/${escId}/resolve`, { method: 'POST', body: JSON.stringify({ resolutionNote, action }) })
     await syncFromApi()
   }, [syncFromApi])
 
