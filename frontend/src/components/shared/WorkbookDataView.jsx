@@ -57,6 +57,7 @@ export default function WorkbookDataView() {
   const [teamFilter, setTeamFilter] = useState('ALL')
   const [activeOnly, setActiveOnly] = useState(false)
   const [teamMembersOnly, setTeamMembersOnly] = useState(true)
+  const [hideTestAccounts, setHideTestAccounts] = useState(true)
   const [taskStatus, setTaskStatus] = useState('ALL')
   const [loading, setLoading] = useState(false)
   const [syncing, setSyncing] = useState(false)
@@ -125,9 +126,12 @@ export default function WorkbookDataView() {
     return (teamsList || []).some(t => (typeof t === 'string' ? t : t?.name) === teamFilter)
   }
 
+  const isTestEmail = (email) => (email || '').toLowerCase().endsWith('@workbook.test')
+
   const filteredSalepoint = useMemo(() => {
     return [...spRows]
       .filter(r => {
+        if (hideTestAccounts && isTestEmail(r.user?.email)) return false
         if (!matchesTeam(r.user?.teams)) return false
         if (activeOnly && !(r.totalAttempted > 0 || r.cumulative?.totalSinceMorning > 0)) return false
         if (!q) return true
@@ -137,7 +141,7 @@ export default function WorkbookDataView() {
         return name.includes(q) || email.includes(q) || teamNames.includes(q)
       })
       .sort((a, b) => (b.totalAttempted || 0) - (a.totalAttempted || 0) || (b.cumulative?.totalSinceMorning || 0) - (a.cumulative?.totalSinceMorning || 0))
-  }, [spRows, activeOnly, teamFilter, q])
+  }, [spRows, hideTestAccounts, activeOnly, teamFilter, q])
 
   const eodByUserId = useMemo(() => {
     const map = new Map()
@@ -150,6 +154,7 @@ export default function WorkbookDataView() {
   const filteredReports = useMemo(() => {
     return [...repRows]
       .filter(r => {
+        if (hideTestAccounts && isTestEmail(r.user?.email)) return false
         if (!matchesTeam(r.user?.teams)) return false
         const eodItem = r.eodIntelligence || eodByUserId.get(r.user?.id)
         const cells = eodItem?.systemAudit?.totalCellsUpdated || 0
@@ -166,7 +171,7 @@ export default function WorkbookDataView() {
         const scoreB = b.status !== 'NOT_SUBMITTED' ? 2 : (b.eodIntelligence?.systemAudit?.totalCellsUpdated || 0) > 0 ? 1 : 0
         return scoreB - scoreA
       })
-  }, [repRows, eodByUserId, activeOnly, teamFilter, q])
+  }, [repRows, eodByUserId, hideTestAccounts, activeOnly, teamFilter, q])
 
   const filteredTasks = useMemo(() => {
     return tasks.filter(t => {
@@ -186,6 +191,7 @@ export default function WorkbookDataView() {
 
   const filteredUsers = useMemo(() => {
     return wbUsers.filter(u => {
+      if (hideTestAccounts && isTestEmail(u.email)) return false
       if (teamMembersOnly && (!u.teams || u.teams.length === 0)) return false
       if (!matchesTeam(u.teams)) return false
       if (!q) return true
@@ -196,7 +202,7 @@ export default function WorkbookDataView() {
         teamNames.includes(q)
       )
     })
-  }, [wbUsers, teamMembersOnly, teamFilter, q])
+  }, [wbUsers, hideTestAccounts, teamMembersOnly, teamFilter, q])
 
   const filteredWorkbooks = useMemo(() => {
     return workbooks.filter(w => {
@@ -343,6 +349,13 @@ export default function WorkbookDataView() {
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer', whiteSpace: 'nowrap' }}>
             <input type="checkbox" checked={activeOnly} onChange={e => setActiveOnly(e.target.checked)} />
             Active only
+          </label>
+        )}
+
+        {(tab === 'salepoint' || tab === 'reports' || tab === 'org') && (
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+            <input type="checkbox" checked={hideTestAccounts} onChange={e => setHideTestAccounts(e.target.checked)} />
+            Hide test accounts
           </label>
         )}
 
@@ -521,7 +534,14 @@ export default function WorkbookDataView() {
             </div>
           )}
 
-          {tab === 'org' && (
+          {(tab === 'salepoint' || tab === 'reports' || tab === 'org') && (
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+            <input type="checkbox" checked={hideTestAccounts} onChange={e => setHideTestAccounts(e.target.checked)} />
+            Hide test accounts
+          </label>
+        )}
+
+        {tab === 'org' && (
             <>
               <div className="team-cards" style={{ marginBottom: 20 }}>
                 {wbTeams.map(t => (

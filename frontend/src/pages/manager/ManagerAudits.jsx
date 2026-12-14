@@ -87,12 +87,14 @@ export default function ManagerAudits() {
           {filteredCards.map(emp => {
             const pct = emp.totalSlots ? Math.round((emp.done / emp.totalSlots) * 100) : 0
             return (
-              <button
+              <div
                 key={emp.userId}
-                type="button"
+                role="button"
+                tabIndex={0}
                 className="emp-card"
                 onClick={() => setSelectedEmpId(emp.userId)}
-                style={{ textAlign: 'left', cursor: 'pointer', width: '100%' }}
+                onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedEmpId(emp.userId) } }}
+                style={{ cursor: 'pointer' }}
               >
                 <div className="emp-top">
                   <div className="emp-id">
@@ -134,7 +136,7 @@ export default function ManagerAudits() {
                   <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>Slot progress</span>
                   <span className="tabular" style={{ fontSize: 11.5, fontWeight: 700 }}>{pct}%</span>
                 </div>
-              </button>
+              </div>
             )
           })}
         </div>
