@@ -209,10 +209,9 @@ export default function Home() {
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 800, fontSize: 16, color: 'var(--text)', marginBottom: 10 }}>
                 <Layers size={18} color="var(--primary)" /> AuditFlow
               </div>
-              <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6, maxWidth: 320, marginBottom: 12 }}>
+              <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6, maxWidth: 320 }}>
                 Enterprise call audit tracking, missed-slot approvals, team escalations, and real-time WorkBook synchronization.
               </p>
-              <span className="badge badge-info">Asia/Kolkata (IST)</span>
             </div>
 
             <div>
