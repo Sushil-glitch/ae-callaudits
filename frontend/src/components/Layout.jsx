@@ -4,11 +4,10 @@ import {
   Phone, LogOut, Menu, X, Bell, LayoutDashboard, History, RefreshCw,
   BarChart3, AlertTriangle, CheckSquare, User, Users, Shield,
   Sliders, FileText, Cpu, Activity, Megaphone, ClipboardList,
-  Search, Sun, Moon, PanelLeftClose, PanelLeftOpen, Database
+  Search, PanelLeftClose, PanelLeftOpen, Database
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useData } from '../context/DataContext'
-import { useTheme } from '../context/ThemeContext'
 
 const NAV_BY_ROLE = {
   employee: [
@@ -58,7 +57,6 @@ const EMPLOYEE_MOBILE_TABS = [
 export default function Layout({ children }) {
   const { user, logout } = useAuth()
   const { getStore, getPendingApprovals, markNotificationRead, markAllNotificationsRead } = useData()
-  const { isDark, toggleTheme } = useTheme()
   const navigate = useNavigate()
 
   const [sidebarOpen, setSidebarOpen] = useState(false)
@@ -194,16 +192,6 @@ export default function Layout({ children }) {
           </div>
 
           <div className="topbar-right">
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={toggleTheme}
-              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-              title={isDark ? 'Light mode' : 'Dark mode'}
-            >
-              {isDark ? <Sun size={16} strokeWidth={1.6} /> : <Moon size={16} strokeWidth={1.6} />}
-            </button>
-
             <div className="popover-wrap">
               <button
                 type="button"
@@ -306,14 +294,6 @@ export default function Layout({ children }) {
                   <span>{item.label}</span>
                 </button>
               ))}
-              <button
-                type="button"
-                className="nav-item"
-                onClick={() => { toggleTheme(); setCmdOpen(false) }}
-              >
-                {isDark ? <Sun size={16} /> : <Moon size={16} />}
-                <span>Switch to {isDark ? 'Light' : 'Dark'} Theme</span>
-              </button>
             </div>
           </div>
         </div>

@@ -1,14 +1,12 @@
 import { Link, useNavigate } from 'react-router-dom'
 import {
   Phone, Shield, Users, BarChart3, CheckCircle, ArrowRight,
-  Clock, Lock, Sun, Moon, Sparkles, Layers
+  Clock, Lock, Sparkles, Layers
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
-import { useTheme } from '../../context/ThemeContext'
 
 export default function Home() {
   const { user } = useAuth()
-  const { isDark, toggleTheme } = useTheme()
   const navigate = useNavigate()
 
   const dashboardPath = user
@@ -31,14 +29,6 @@ export default function Home() {
           </nav>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={toggleTheme}
-              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-            >
-              {isDark ? <Sun size={16} /> : <Moon size={16} />}
-            </button>
             {user ? (
               <button className="btn btn-primary btn-sm" onClick={() => navigate(dashboardPath)}>
                 Dashboard <ArrowRight size={15} />
