@@ -255,10 +255,12 @@ escalationsRouter.post('/:id/resolve', requireAuth, requireRole('SUPER_ADMIN'), 
 
   let mailResult = { sent: false, reason: 'Employee has no email' }
   if (escalation.user?.email) {
+    const mgrEmail = escalation.escalatedBy?.email
     mailResult = await sendMail({
       to: escalation.user.email,
+      cc: mgrEmail && mgrEmail !== escalation.user.email ? mgrEmail : undefined,
       fromName: escalation.escalatedBy?.name || 'Manager',
-      replyTo: escalation.escalatedBy?.email || undefined,
+      replyTo: mgrEmail || undefined,
       subject: 'AuditFlow — Performance Escalation Notice',
       text: `Hello ${escalation.user.name},\n\nAn escalation raised by your Manager (${escalation.escalatedBy?.name || 'Manager'}) has been reviewed and approved by Super Admin (${req.user.name}).\n\nReason: ${escalation.reason}\nNote: ${escalation.resolutionNote}\n\nPlease connect with your manager to address this promptly.\n\nRegards,\n${escalation.escalatedBy?.name || 'AuditFlow Manager'}`,
     })
