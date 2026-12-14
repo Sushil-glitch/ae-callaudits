@@ -83,58 +83,64 @@ export default function ManagerAudits() {
           <p>Try adjusting the team, date, or status filter.</p>
         </div>
       ) : (
-        <div className="emp-grid" style={{ marginBottom: 28 }}>
+        <div className="team-cards" style={{ marginBottom: 28 }}>
           {filteredCards.map(emp => {
             const pct = emp.totalSlots ? Math.round((emp.done / emp.totalSlots) * 100) : 0
+            const barColor = pct >= 75 ? 'var(--green)' : pct >= 50 ? 'var(--amber)' : 'var(--red)'
             return (
               <div
                 key={emp.userId}
                 role="button"
                 tabIndex={0}
-                className="emp-card"
+                className="ecard"
                 onClick={() => setSelectedEmpId(emp.userId)}
                 onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedEmpId(emp.userId) } }}
                 style={{ cursor: 'pointer' }}
               >
-                <div className="emp-top">
-                  <div className="emp-id">
-                    <div className="avatar" style={{ background: emp.avatarColor || '#2563EB' }}>{emp.name[0]}</div>
+                <div className="ecard-top">
+                  <div className="ecard-user">
+                    <div className="ecard-av" style={{ background: emp.avatarColor || '#2563EB' }}>{emp.name[0]}</div>
                     <div>
-                      <div className="emp-name" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <div className="ecard-name" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                         {emp.name} <ChevronRight size={14} color="var(--text-muted)" />
                       </div>
-                      <div className="emp-sub">
+                      <div className="ecard-sub">
                         {(emp.teams || []).map(t => t.name).join(', ') || 'Call Auditor'}
                       </div>
                     </div>
                   </div>
-                  <div className="emp-calls">
-                    <div className="emp-calls-num tabular">{emp.calls}</div>
-                    <div className="emp-calls-lbl">{emp.fromSalepoint ? 'salepoint' : 'total calls'}</div>
+                  <div className="ecard-stat">
+                    <div className="big tabular">{emp.calls}</div>
+                    <div className="small">{emp.fromSalepoint ? 'salepoint' : 'total calls'}</div>
                   </div>
                 </div>
 
-                <div className="emp-mini-stats">
-                  <div className="mini-stat"><div className="mini-stat-v tabular" style={{ color: 'var(--green)' }}>{emp.answered}</div><div className="mini-stat-l">Answered</div></div>
-                  <div className="mini-stat"><div className="mini-stat-v tabular" style={{ color: 'var(--primary)' }}>{emp.converted}</div><div className="mini-stat-l">Converted</div></div>
-                  <div className="mini-stat"><div className="mini-stat-v tabular" style={{ color: 'var(--red)' }}>{emp.slotsMissed}</div><div className="mini-stat-l">Missed</div></div>
-                  <div className="mini-stat"><div className="mini-stat-v tabular" style={{ color: 'var(--purple)' }}>{emp.done}/{emp.totalSlots}</div><div className="mini-stat-l">Slots</div></div>
-                </div>
+                <div className="ecard-body">
+                  <div className="ecard-metrics">
+                    <div className="ecard-m"><div className="mv tabular" style={{ color: 'var(--green)' }}>{emp.answered}</div><div className="ml">Answered</div></div>
+                    <div className="ecard-m"><div className="mv tabular" style={{ color: 'var(--primary)' }}>{emp.converted}</div><div className="ml">Converted</div></div>
+                    <div className="ecard-m"><div className="mv tabular" style={{ color: 'var(--red)' }}>{emp.slotsMissed}</div><div className="ml">Missed</div></div>
+                    <div className="ecard-m"><div className="mv tabular" style={{ color: 'var(--purple)' }}>{emp.done}/{emp.totalSlots}</div><div className="ml">Slots</div></div>
+                  </div>
 
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
-                  {store.config.slots.map(slot => {
-                    const sd = emp.data?.slots?.[slot.id] || { status: 'pending' }
-                    return (
-                      <span key={slot.id} className={`status-badge ${sd.status}`} style={{ fontSize: 11, padding: '2px 7px' }}>
-                        {slot.label.replace(' ', '')}
-                      </span>
-                    )
-                  })}
-                </div>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+                    {store.config.slots.map(slot => {
+                      const sd = emp.data?.slots?.[slot.id] || { status: 'pending' }
+                      return (
+                        <span key={slot.id} className={`status-badge ${sd.status}`} style={{ fontSize: 11, padding: '2px 7px' }}>
+                          {slot.label.replace(' ', '')}
+                        </span>
+                      )
+                    })}
+                  </div>
 
-                <div className="prog-row" style={{ marginTop: 10 }}>
-                  <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>Slot progress</span>
-                  <span className="tabular" style={{ fontSize: 11.5, fontWeight: 700 }}>{pct}%</span>
+                  <div className="progress-info">
+                    <span>Slots completed</span>
+                    <span className="tabular" style={{ fontWeight: 700 }}>{emp.done}/{emp.totalSlots} ({pct}%)</span>
+                  </div>
+                  <div className="progress-track">
+                    <div className="progress-bar" style={{ width: `${pct}%`, background: barColor }} />
+                  </div>
                 </div>
               </div>
             )
@@ -162,11 +168,11 @@ export default function ManagerAudits() {
               </button>
             </div>
 
-            <div className="emp-mini-stats" style={{ marginBottom: 16 }}>
-              <div className="mini-stat"><div className="mini-stat-v tabular">{selectedEmp.calls}</div><div className="mini-stat-l">Calls</div></div>
-              <div className="mini-stat"><div className="mini-stat-v tabular" style={{ color: 'var(--green)' }}>{selectedEmp.answered}</div><div className="mini-stat-l">Answered</div></div>
-              <div className="mini-stat"><div className="mini-stat-v tabular" style={{ color: 'var(--primary)' }}>{selectedEmp.converted}</div><div className="mini-stat-l">Converted</div></div>
-              <div className="mini-stat"><div className="mini-stat-v tabular" style={{ color: 'var(--purple)' }}>{selectedEmp.done}/{selectedEmp.totalSlots}</div><div className="mini-stat-l">Slots Done</div></div>
+            <div className="ecard-metrics" style={{ marginBottom: 16 }}>
+              <div className="ecard-m"><div className="mv tabular">{selectedEmp.calls}</div><div className="ml">Calls</div></div>
+              <div className="ecard-m"><div className="mv tabular" style={{ color: 'var(--green)' }}>{selectedEmp.answered}</div><div className="ml">Answered</div></div>
+              <div className="ecard-m"><div className="mv tabular" style={{ color: 'var(--primary)' }}>{selectedEmp.converted}</div><div className="ml">Converted</div></div>
+              <div className="ecard-m"><div className="mv tabular" style={{ color: 'var(--purple)' }}>{selectedEmp.done}/{selectedEmp.totalSlots}</div><div className="ml">Slots Done</div></div>
             </div>
 
             {selectedEmp.salepoint && (
