@@ -144,16 +144,22 @@ class ExternalWorkbookAdapter {
   }
 }
 
+function getWorkbookCredentials() {
+  const url = (process.env.WORKBOOK_API_URL || process.env.WORKBOOK_API_BASE_URL || '').trim()
+  const token = (process.env.WORKBOOK_API_TOKEN || process.env.WORKBOOK_API_KEY || '').trim()
+  return { url, token }
+}
+
 function getEffectiveProvider() {
   if (process.env.WORKBOOK_PROVIDER === 'mock') return 'mock'
-  if (process.env.WORKBOOK_API_URL && process.env.WORKBOOK_API_TOKEN) return 'external'
+  const { url, token } = getWorkbookCredentials()
+  if (url && token) return 'external'
   return process.env.WORKBOOK_PROVIDER || 'mock'
 }
 
 function getWorkbookAdapter() {
   const provider = getEffectiveProvider()
-  const url = process.env.WORKBOOK_API_URL
-  const token = process.env.WORKBOOK_API_TOKEN
+  const { url, token } = getWorkbookCredentials()
   if (provider === 'external' && url && token) {
     return new ExternalWorkbookAdapter(url, token)
   }
@@ -162,7 +168,7 @@ function getWorkbookAdapter() {
 
 async function ensureWorkbookConnectionSynced() {
   const activeProvider = getEffectiveProvider()
-  const activeUrl = process.env.WORKBOOK_API_URL || null
+  const activeUrl = getWorkbookCredentials().url || null
   let conn = await prisma.workbookConnection.findFirst()
   if (!conn) {
     conn = await prisma.workbookConnection.create({

@@ -22,7 +22,7 @@ services:
       - key: FRONTEND_URL
         sync: false
       - key: WORKBOOK_PROVIDER
-        sync: false
+        value: external
       - key: WORKBOOK_API_URL
         sync: false
       - key: WORKBOOK_API_TOKEN
