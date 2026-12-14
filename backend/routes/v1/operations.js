@@ -162,7 +162,17 @@ tasksRouter.patch('/:id/status', requireAuth, validate(z.object({
 // --- ESCALATIONS ---
 escalationsRouter.get('/', requireAuth, requireRole('MANAGER', 'SUPER_ADMIN'), async (req, res) => {
   const where = {}
-  if (req.user.role === 'MANAGER') where.escalatedById = req.user.id
+  if (req.user.role === 'MANAGER') {
+    const members = await prisma.teamMember.findMany({
+      where: { teamId: { in: req.user.managedTeamIds.length ? req.user.managedTeamIds : ['00000000-0000-0000-0000-000000000000'] } },
+      select: { userId: true },
+    })
+    const memberIds = members.map(m => m.userId)
+    where.OR = [
+      { escalatedById: req.user.id },
+      ...(memberIds.length ? [{ userId: { in: memberIds } }] : []),
+    ]
+  }
   const escalations = await prisma.escalation.findMany({
     where,
     include: { user: { select: { id: true, name: true } }, escalatedBy: { select: { id: true, name: true } } },
