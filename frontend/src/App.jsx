@@ -1,4 +1,6 @@
+import { useState, useEffect } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
+import { PhoneCall } from 'lucide-react'
 import { useAuth } from './context/AuthContext'
 import Layout from './components/Layout'
 import Toast from './components/Toast'
@@ -52,16 +54,7 @@ function getDashboardPath(role) {
 
 function ProtectedRoute({ children, allowedRoles }) {
   const { user, authReady } = useAuth()
-  if (!authReady) {
-    return (
-      <div className="auth-wrap">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--text-secondary)', fontWeight: 600 }}>
-          <span className="spinner" style={{ borderColor: 'var(--border)', borderTopColor: 'var(--primary)' }} />
-          Restoring session...
-        </div>
-      </div>
-    )
-  }
+  if (!authReady) return null
   if (!user) return <Navigate to="/" replace />
   if (allowedRoles && !allowedRoles.includes(user.role)) {
     return <Navigate to="/unauthorized" replace />
@@ -70,14 +63,41 @@ function ProtectedRoute({ children, allowedRoles }) {
 }
 
 function PublicOnlyRoute({ children }) {
-  const { user } = useAuth()
+  const { user, authReady } = useAuth()
+  if (!authReady) return null
   if (user) return <Navigate to={getDashboardPath(user.role)} replace />
   return children
 }
 
 export default function App() {
+  const { authReady } = useAuth()
+  const [minElapsed, setMinElapsed] = useState(false)
+  const [hideSplash, setHideSplash] = useState(false)
+
+  useEffect(() => {
+    const t = setTimeout(() => setMinElapsed(true), 420)
+    return () => clearTimeout(t)
+  }, [])
+
+  const ready = authReady && minElapsed
+  useEffect(() => {
+    if (!ready) return
+    const t = setTimeout(() => setHideSplash(true), 360)
+    return () => clearTimeout(t)
+  }, [ready])
+
   return (
     <>
+      {!hideSplash && (
+        <div className={`app-splash ${ready ? 'done' : ''}`} role="status" aria-live="polite" aria-label="Loading AuditFlow">
+          <div className="app-splash-logo">
+            <PhoneCall size={24} color="#FFFFFF" strokeWidth={2} />
+          </div>
+          <div className="app-splash-title">AuditFlow</div>
+          <div className="app-splash-bar"><div className="app-splash-bar-fill" /></div>
+          <div className="app-splash-sub">Preparing your workspace...</div>
+        </div>
+      )}
       <Routes>
         {/* Public Routes */}
         <Route path="/" element={<Home />} />
