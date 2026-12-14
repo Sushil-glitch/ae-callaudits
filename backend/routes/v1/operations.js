@@ -191,14 +191,14 @@ escalationsRouter.post('/', requireAuth, requireRole('MANAGER', 'SUPER_ADMIN'), 
   const emp = await prisma.user.findUnique({ where: { id: req.body.userId } })
   if (!emp) return res.status(404).json({ error: 'Employee not found' })
 
-  const { escalation, adminNotifications } = await prisma.$transaction(async (tx) => {
+  const { escalation, adminNotifications, adminEmails } = await prisma.$transaction(async (tx) => {
     const e = await tx.escalation.create({
       data: { userId: emp.id, escalatedById: req.user.id, reason: req.body.reason.trim() },
-      include: { user: { select: { id: true, name: true } }, escalatedBy: { select: { id: true, name: true } } },
+      include: { user: { select: { id: true, name: true, email: true } }, escalatedBy: { select: { id: true, name: true, email: true } } },
     })
     const admins = await tx.user.findMany({
       where: { deletedAt: null, isActive: true, role: { name: 'SUPER_ADMIN' } },
-      select: { id: true },
+      select: { id: true, email: true },
     })
     const adminNotifs = await Promise.all(
       admins.map(a =>
@@ -214,10 +214,25 @@ escalationsRouter.post('/', requireAuth, requireRole('MANAGER', 'SUPER_ADMIN'), 
     )
     await enqueueSyncEvent(tx, 'Escalation', e.id, 'ESCALATION_CREATED', e)
     await recordActivity(tx, req.user, `Submitted escalation for ${emp.name} (pending Super Admin)`)
-    return { escalation: e, adminNotifications: adminNotifs }
+    const emails = admins
+      .map(a => a.email)
+      .filter(em => em && !em.toLowerCase().endsWith('@workbook.test'))
+    return { escalation: e, adminNotifications: adminNotifs, adminEmails: emails }
   })
   req.app.get('io')?.emit('escalation:updated', escalation)
   adminNotifications.forEach(n => req.app.get('io')?.to(`user:${n.userId}`).emit('notification:new', n))
+
+  if (adminEmails.length > 0) {
+    const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').split(',')[0].trim().replace(/\/+$/, '')
+    sendMail({
+      to: adminEmails.join(', '),
+      fromName: req.user.name,
+      replyTo: req.user.email || undefined,
+      subject: `AuditFlow — Escalation Approval Needed: ${emp.name}`,
+      text: `Hello Super Admin,\n\nManager ${req.user.name} (${req.user.email || ''}) has raised an escalation requiring your approval:\n\nEmployee: ${emp.name} (${emp.email || 'no email'})\nReason: ${escalation.reason}\n\nPlease review and approve in AuditFlow: ${frontendUrl}/admin/escalations`,
+    }).catch(() => {})
+  }
+
   res.status(201).json({ escalation })
 })
 
