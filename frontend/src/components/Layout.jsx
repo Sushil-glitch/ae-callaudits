@@ -206,13 +206,25 @@ export default function Layout({ children }) {
 
               {notifOpen && (
                 <div className="popover-panel" role="region" aria-label="Notifications">
-                  <div style={{ padding: '12px 14px', borderBottom: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div style={{ padding: '12px 14px', borderBottom: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                     <strong style={{ fontSize: 13.5 }}>Notifications ({unreadNotifs})</strong>
-                    {unreadNotifs > 0 && (
-                      <button type="button" className="btn btn-ghost btn-xs" onClick={() => markAllNotificationsRead(user.id)}>
-                        Mark all read
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                      {unreadNotifs > 0 && (
+                        <button type="button" className="btn btn-ghost btn-xs" onClick={() => markAllNotificationsRead(user.id)}>
+                          Mark all read
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-xs"
+                        onClick={() => setNotifOpen(false)}
+                        aria-label="Close notifications"
+                        title="Close"
+                        style={{ padding: '4px 6px' }}
+                      >
+                        <X size={14} />
                       </button>
-                    )}
+                    </div>
                   </div>
                   <div style={{ maxHeight: 280, overflowY: 'auto' }}>
                     {myNotifs.length === 0 ? (
