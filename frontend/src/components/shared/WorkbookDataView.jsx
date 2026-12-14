@@ -363,17 +363,29 @@ export default function WorkbookDataView() {
         />
 
         {(tab === 'salepoint' || tab === 'reports') && (
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer', whiteSpace: 'nowrap' }}>
-            <input type="checkbox" checked={activeOnly} onChange={e => setActiveOnly(e.target.checked)} />
+          <button
+            type="button"
+            role="switch"
+            aria-checked={activeOnly}
+            className={`filter-toggle ${activeOnly ? 'active' : ''}`}
+            onClick={() => setActiveOnly(v => !v)}
+          >
+            <span className="filter-toggle-switch" aria-hidden="true"><span className="filter-toggle-knob" /></span>
             Active only
-          </label>
+          </button>
         )}
 
         {tab === 'org' && (
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer', whiteSpace: 'nowrap' }}>
-            <input type="checkbox" checked={teamMembersOnly} onChange={e => setTeamMembersOnly(e.target.checked)} />
+          <button
+            type="button"
+            role="switch"
+            aria-checked={teamMembersOnly}
+            className={`filter-toggle ${teamMembersOnly ? 'active' : ''}`}
+            onClick={() => setTeamMembersOnly(v => !v)}
+          >
+            <span className="filter-toggle-switch" aria-hidden="true"><span className="filter-toggle-knob" /></span>
             Team members only
-          </label>
+          </button>
         )}
 
         {tab === 'tasks' && (
