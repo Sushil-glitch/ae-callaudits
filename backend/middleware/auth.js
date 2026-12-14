@@ -34,7 +34,11 @@ async function requireAuth(req, res, next) {
     const payload = jwt.verify(token, ACCESS_SECRET)
     const user = await prisma.user.findUnique({
       where: { id: payload.sub },
-      include: { role: true, teamMemberships: { select: { teamId: true } }, managedTeams: { select: { id: true } } },
+      include: {
+        role: true,
+        teamMemberships: { where: { team: { deletedAt: null } }, select: { teamId: true } },
+        managedTeams: { where: { deletedAt: null }, select: { id: true } },
+      },
     })
     if (!user || !user.isActive || user.deletedAt) {
       return res.status(401).json({ error: 'Session invalid or account deactivated' })

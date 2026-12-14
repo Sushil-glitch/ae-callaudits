@@ -87,7 +87,7 @@ usersRouter.post('/', requireAuth, requireRole('SUPER_ADMIN'), validate(createUs
 
 usersRouter.patch('/:id', requireAuth, requireRole('SUPER_ADMIN'), async (req, res) => {
   try {
-    const { isActive, role, teamId, title } = req.body
+    const { isActive, role, teamId, teamIds, title } = req.body
     const data = {}
     if (typeof isActive === 'boolean') data.isActive = isActive
     if (title) data.title = title
@@ -97,9 +97,13 @@ usersRouter.patch('/:id', requireAuth, requireRole('SUPER_ADMIN'), async (req, r
     }
     const updated = await prisma.$transaction(async (tx) => {
       const u = await tx.user.update({ where: { id: req.params.id }, data, include: { role: true } })
-      if (teamId) {
+      if (Array.isArray(teamIds)) {
         await tx.teamMember.deleteMany({ where: { userId: u.id } })
-        await tx.teamMember.create({ data: { teamId, userId: u.id } })
+        if (teamIds.length) {
+          await tx.teamMember.createMany({ data: teamIds.map(tid => ({ teamId: tid, userId: u.id })), skipDuplicates: true })
+        }
+      } else if (teamId) {
+        await tx.teamMember.createMany({ data: [{ teamId, userId: u.id }], skipDuplicates: true })
       }
       if (isActive === false) {
         await tx.userSession.updateMany({ where: { userId: u.id }, data: { revokedAt: new Date() } })
