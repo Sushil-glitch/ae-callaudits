@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext'
 import { useData } from '../../context/DataContext'
 import { useToast } from '../../context/ToastContext'
 import { getDateOffset } from '../../services/mockStore'
+import EmployeeSelect from '../../components/EmployeeSelect'
 
 export default function ManagerFollowupsTasks() {
   const { user } = useAuth()
@@ -49,9 +50,7 @@ export default function ManagerFollowupsTasks() {
           <div className="form-grid-3">
             <div className="field-group">
               <label className="field-label">Employee</label>
-              <select value={selectedAssignee} onChange={e => setAssigneeId(e.target.value)}>
-                {employees.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
-              </select>
+              <EmployeeSelect employees={employees} value={selectedAssignee} onChange={setAssigneeId} />
             </div>
             <div className="field-group">
               <label className="field-label">Priority</label>

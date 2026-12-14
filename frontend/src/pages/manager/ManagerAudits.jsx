@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { ClipboardList, Check, X } from 'lucide-react'
+import { useState, useMemo } from 'react'
+import { ClipboardList, Check, X, Search, Clock, Phone, ChevronRight } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useData } from '../../context/DataContext'
 import { useToast } from '../../context/ToastContext'
@@ -7,55 +7,68 @@ import { getDateOffset } from '../../services/mockStore'
 
 export default function ManagerAudits() {
   const { user } = useAuth()
-  const { getStore, reviewCorrection } = useData()
+  const { getStore, getTeamSummary, reviewCorrection } = useData()
   const { addToast } = useToast()
   const store = getStore()
 
   const [dateFilter, setDateFilter] = useState(getDateOffset(0))
-  const [empFilter, setEmpFilter] = useState('all')
+  const [teamFilter, setTeamFilter] = useState('ALL')
+  const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
+  const [selectedEmpId, setSelectedEmpId] = useState(null)
 
-  const employees = store.users.filter(u => u.role === 'EMPLOYEE' || u.role === 'employee')
-  const rows = []
+  const summaries = useMemo(() => getTeamSummary(dateFilter), [getTeamSummary, dateFilter])
 
-  employees
-    .filter(e => empFilter === 'all' || e.id === empFilter)
-    .forEach(emp => {
-      const rec = store.audits[`${emp.id}_${dateFilter}`]
-      store.config.slots.forEach(slot => {
-        const sd = rec?.slots?.[slot.id] || { status: 'pending', data: {} }
-        if (statusFilter === 'all' || sd.status === statusFilter) {
-          rows.push({
-            empName: emp.name,
-            avatarColor: emp.avatarColor,
-            slotLabel: slot.label,
-            status: sd.status,
-            calls: sd.data?.totalCalls || 0,
-            answered: sd.data?.answered || 0,
-            converted: sd.data?.converted || 0,
-            sales: sd.data?.salesPoints || 0,
-            at: sd.at || '—',
-          })
-        }
-      })
+  const filteredCards = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return summaries.filter(emp => {
+      if (teamFilter !== 'ALL' && !(emp.teams || []).some(t => t.id === teamFilter)) return false
+      if (q) {
+        const teamStr = (emp.teams || []).map(t => t.name.toLowerCase()).join(' ')
+        if (!emp.name.toLowerCase().includes(q) && !(emp.email || '').toLowerCase().includes(q) && !teamStr.includes(q)) return false
+      }
+      if (statusFilter !== 'all') {
+        const hasMatch = store.config.slots.some(slot => {
+          const sd = emp.data?.slots?.[slot.id] || { status: 'pending' }
+          return sd.status === statusFilter
+        })
+        if (!hasMatch) return false
+      }
+      return true
     })
+  }, [summaries, teamFilter, search, statusFilter, store.config.slots])
+
+  const selectedEmp = useMemo(
+    () => summaries.find(s => s.userId === selectedEmpId) || null,
+    [summaries, selectedEmpId]
+  )
 
   return (
     <div className="page">
       <div className="page-header">
         <div>
           <div className="page-title"><ClipboardList size={24} /> Audit Monitoring &amp; Review</div>
-          <div className="page-subtitle">Inspect slot submissions across dates and review correction requests</div>
+          <div className="page-subtitle">Click any employee card to inspect all 4 audit slots and live call progress</div>
         </div>
       </div>
 
       <div className="filter-bar">
-        <input type="date" value={dateFilter} onChange={e => setDateFilter(e.target.value)} />
-        <select value={empFilter} onChange={e => setEmpFilter(e.target.value)}>
-          <option value="all">All Employees</option>
-          {employees.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
+        <input type="date" value={dateFilter} onChange={e => setDateFilter(e.target.value)} aria-label="Audit date" />
+        <select value={teamFilter} onChange={e => setTeamFilter(e.target.value)} aria-label="Filter by team">
+          <option value="ALL">All Teams ({store.teams.length})</option>
+          {store.teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
         </select>
-        <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
+        <div className="input-wrap" style={{ flex: 1, minWidth: 200 }}>
+          <Search size={15} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+          <input
+            type="text"
+            placeholder="Search employee or team..."
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            style={{ paddingLeft: 34, width: '100%' }}
+          />
+        </div>
+        <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} aria-label="Filter by slot status">
           <option value="all">All Statuses</option>
           <option value="submitted">Submitted</option>
           <option value="missed">Missed</option>
@@ -63,32 +76,149 @@ export default function ManagerAudits() {
         </select>
       </div>
 
-      <div className="tbl-wrap" style={{ marginBottom: 28 }}>
-        <table className="tbl">
-          <thead>
-            <tr><th>Employee</th><th>Slot</th><th>Status</th><th>Calls</th><th>Answered</th><th>Converted</th><th>Sales Pts</th><th>Time</th></tr>
-          </thead>
-          <tbody>
-            {rows.map((r, i) => (
-              <tr key={i}>
-                <td>
-                  <div className="cell-with-avatar">
-                    <div className="avatar-sm" style={{ background: r.avatarColor }}>{r.empName[0]}</div>
-                    <strong>{r.empName}</strong>
+      {filteredCards.length === 0 ? (
+        <div className="empty-state big" style={{ marginBottom: 28 }}>
+          <ClipboardList size={36} />
+          <h3>No Employees Match</h3>
+          <p>Try adjusting the team, date, or status filter.</p>
+        </div>
+      ) : (
+        <div className="emp-grid" style={{ marginBottom: 28 }}>
+          {filteredCards.map(emp => {
+            const pct = emp.totalSlots ? Math.round((emp.done / emp.totalSlots) * 100) : 0
+            return (
+              <button
+                key={emp.userId}
+                type="button"
+                className="emp-card"
+                onClick={() => setSelectedEmpId(emp.userId)}
+                style={{ textAlign: 'left', cursor: 'pointer', width: '100%' }}
+              >
+                <div className="emp-top">
+                  <div className="emp-id">
+                    <div className="avatar" style={{ background: emp.avatarColor || '#2563EB' }}>{emp.name[0]}</div>
+                    <div>
+                      <div className="emp-name" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        {emp.name} <ChevronRight size={14} color="var(--text-muted)" />
+                      </div>
+                      <div className="emp-sub">
+                        {(emp.teams || []).map(t => t.name).join(', ') || 'Call Auditor'}
+                      </div>
+                    </div>
                   </div>
-                </td>
-                <td>{r.slotLabel}</td>
-                <td><span className={`status-badge ${r.status}`}>{r.status}</span></td>
-                <td>{r.calls}</td>
-                <td>{r.answered}</td>
-                <td>{r.converted}</td>
-                <td>{r.sales}</td>
-                <td style={{ color: 'var(--text-muted)' }}>{r.at}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+                  <div className="emp-calls">
+                    <div className="emp-calls-num tabular">{emp.calls}</div>
+                    <div className="emp-calls-lbl">{emp.fromSalepoint ? 'salepoint' : 'total calls'}</div>
+                  </div>
+                </div>
+
+                <div className="emp-mini-stats">
+                  <div className="mini-stat"><div className="mini-stat-v tabular" style={{ color: 'var(--green)' }}>{emp.answered}</div><div className="mini-stat-l">Answered</div></div>
+                  <div className="mini-stat"><div className="mini-stat-v tabular" style={{ color: 'var(--primary)' }}>{emp.converted}</div><div className="mini-stat-l">Converted</div></div>
+                  <div className="mini-stat"><div className="mini-stat-v tabular" style={{ color: 'var(--red)' }}>{emp.slotsMissed}</div><div className="mini-stat-l">Missed</div></div>
+                  <div className="mini-stat"><div className="mini-stat-v tabular" style={{ color: 'var(--purple)' }}>{emp.done}/{emp.totalSlots}</div><div className="mini-stat-l">Slots</div></div>
+                </div>
+
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
+                  {store.config.slots.map(slot => {
+                    const sd = emp.data?.slots?.[slot.id] || { status: 'pending' }
+                    return (
+                      <span key={slot.id} className={`status-badge ${sd.status}`} style={{ fontSize: 11, padding: '2px 7px' }}>
+                        {slot.label.replace(' ', '')}
+                      </span>
+                    )
+                  })}
+                </div>
+
+                <div className="prog-row" style={{ marginTop: 10 }}>
+                  <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>Slot progress</span>
+                  <span className="tabular" style={{ fontSize: 11.5, fontWeight: 700 }}>{pct}%</span>
+                </div>
+              </button>
+            )
+          })}
+        </div>
+      )}
+
+      {selectedEmp && (
+        <div className="modal-bg" onClick={() => setSelectedEmpId(null)}>
+          <div className="modal" style={{ maxWidth: 660, width: '94vw' }} onClick={e => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: 14 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <div className="avatar" style={{ background: selectedEmp.avatarColor || '#2563EB', width: 42, height: 42, fontSize: 16 }}>
+                  {selectedEmp.name[0]}
+                </div>
+                <div>
+                  <h3 style={{ margin: 0 }}>{selectedEmp.name}</h3>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                    {(selectedEmp.teams || []).map(t => t.name).join(', ') || 'No team'} &middot; {dateFilter}
+                  </div>
+                </div>
+              </div>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelectedEmpId(null)} aria-label="Close">
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="emp-mini-stats" style={{ marginBottom: 16 }}>
+              <div className="mini-stat"><div className="mini-stat-v tabular">{selectedEmp.calls}</div><div className="mini-stat-l">Calls</div></div>
+              <div className="mini-stat"><div className="mini-stat-v tabular" style={{ color: 'var(--green)' }}>{selectedEmp.answered}</div><div className="mini-stat-l">Answered</div></div>
+              <div className="mini-stat"><div className="mini-stat-v tabular" style={{ color: 'var(--primary)' }}>{selectedEmp.converted}</div><div className="mini-stat-l">Converted</div></div>
+              <div className="mini-stat"><div className="mini-stat-v tabular" style={{ color: 'var(--purple)' }}>{selectedEmp.done}/{selectedEmp.totalSlots}</div><div className="mini-stat-l">Slots Done</div></div>
+            </div>
+
+            {selectedEmp.salepoint && (
+              <div style={{ padding: 12, borderRadius: 10, background: 'var(--surface-subtle)', border: '1px solid var(--border-light)', marginBottom: 14 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 700, marginBottom: 8 }}>
+                  <Phone size={14} color="var(--primary)" /> WorkBook Salepoint Live Progress
+                </div>
+                <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 12.5 }} className="tabular">
+                  <span>11:00: <strong>{selectedEmp.salepoint.intervals?.slot1100 ?? 0}</strong></span>
+                  <span>12:40: <strong>{selectedEmp.salepoint.intervals?.slot1240 ?? 0}</strong></span>
+                  <span>16:40: <strong>{selectedEmp.salepoint.intervals?.slot1640 ?? 0}</strong></span>
+                  <span>19:00: <strong>{selectedEmp.salepoint.intervals?.slot1900 ?? 0}</strong></span>
+                  <span>Positive: <strong>{selectedEmp.salepoint.positiveCount ?? 0}</strong></span>
+                  <span>Answer %: <strong>{selectedEmp.salepoint.answerRate ?? 0}%</strong></span>
+                </div>
+              </div>
+            )}
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: 320, overflowY: 'auto' }}>
+              {store.config.slots.map(slot => {
+                const sd = selectedEmp.data?.slots?.[slot.id] || { status: 'pending', data: {} }
+                return (
+                  <div key={slot.id} style={{ padding: 12, borderRadius: 10, border: '1px solid var(--border)', background: 'var(--surface)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 13.5 }}>
+                        <Clock size={14} color="var(--text-muted)" /> {slot.label}
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        {sd.at && <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{sd.at}</span>}
+                        <span className={`status-badge ${sd.status}`}>{sd.status}</span>
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 12.5, color: 'var(--text-secondary)' }} className="tabular">
+                      <span>Calls: <strong style={{ color: 'var(--text)' }}>{sd.data?.totalCalls || 0}</strong></span>
+                      <span>Answered: <strong style={{ color: 'var(--green)' }}>{sd.data?.answered || 0}</strong></span>
+                      <span>Converted: <strong style={{ color: 'var(--primary)' }}>{sd.data?.converted || 0}</strong></span>
+                      <span>Sales Pts: <strong style={{ color: 'var(--purple)' }}>{sd.data?.salesPoints || 0}</strong></span>
+                    </div>
+                    {sd.missReason && (
+                      <div style={{ marginTop: 6, fontSize: 12, color: 'var(--error)' }}>
+                        Miss reason: {sd.missReason}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+
+            <div className="modal-foot">
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => setSelectedEmpId(null)}>Close</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="section-head"><div className="section-title">Correction Requests ({store.correctionRequests.length})</div></div>
       <div className="tbl-wrap">
@@ -101,24 +231,41 @@ export default function ManagerAudits() {
               <tr><td colSpan="6" className="tbl-empty">No correction requests.</td></tr>
             ) : store.correctionRequests.map(c => {
               const emp = store.users.find(u => u.id === c.userId)
+              const empLabel = c.empName || emp?.name || c.userId
+              const statusText = c.statusLabel || (c.status === 'APPROVED' ? 'Approved' : c.status === 'REJECTED' ? 'Rejected' : c.status === 'PENDING' ? 'Pending' : c.status)
+              const isPending = statusText === 'Pending'
               return (
                 <tr key={c.id}>
-                  <td><strong>{emp?.name || c.userId}</strong></td>
-                  <td>{c.date} &middot; {c.slotId.toUpperCase()}</td>
+                  <td><strong>{empLabel}</strong></td>
+                  <td>{c.date} &middot; {c.slotLabel || (c.slotId ? String(c.slotId).toUpperCase() : '—')}</td>
                   <td style={{ fontWeight: 700 }}>{c.proposedCalls}</td>
                   <td>{c.reason}</td>
-                  <td><span className={`badge ${c.status === 'Approved' ? 'badge-done' : c.status === 'Rejected' ? 'badge-missed' : 'badge-warning'}`}>{c.status}</span></td>
+                  <td><span className={`badge ${statusText === 'Approved' ? 'badge-done' : statusText === 'Rejected' ? 'badge-missed' : 'badge-warning'}`}>{statusText}</span></td>
                   <td>
-                    {c.status === 'Pending' ? (
+                    {isPending ? (
                       <div style={{ display: 'flex', gap: 6 }}>
-                        <button className="btn btn-green btn-xs" onClick={() => { reviewCorrection(c.id, true, user.name); addToast('Correction approved.', 'success') }}>
+                        <button className="btn btn-green btn-xs" onClick={async () => {
+                          try {
+                            await reviewCorrection(c.id, true, user.name)
+                            addToast('Correction approved.', 'success')
+                          } catch (err) {
+                            addToast(err.message || 'Failed to approve correction.', 'error')
+                          }
+                        }}>
                           <Check size={13} /> Approve
                         </button>
-                        <button className="btn btn-red btn-xs" onClick={() => { reviewCorrection(c.id, false, user.name); addToast('Correction rejected.', 'info') }}>
+                        <button className="btn btn-red btn-xs" onClick={async () => {
+                          try {
+                            await reviewCorrection(c.id, false, user.name)
+                            addToast('Correction rejected.', 'info')
+                          } catch (err) {
+                            addToast(err.message || 'Failed to reject correction.', 'error')
+                          }
+                        }}>
                           <X size={13} /> Reject
                         </button>
                       </div>
-                    ) : <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Reviewed by {c.reviewedBy}</span>}
+                    ) : <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Reviewed</span>}
                   </td>
                 </tr>
               )

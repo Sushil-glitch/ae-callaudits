@@ -362,6 +362,16 @@ export function DataProvider({ children }) {
 
   const getTeamSummary = useCallback((date = getTodayIst()) => {
     const employees = store.users.filter(u => u.role === 'EMPLOYEE' || u.role === 'employee')
+    const spByEmail = new Map()
+    const spByName = new Map()
+    const snap = store.workbook?.snapshot
+    if (snap?.syncDate === date && Array.isArray(snap?.salepoint?.rows)) {
+      snap.salepoint.rows.forEach(r => {
+        if (r.user?.email) spByEmail.set(r.user.email.toLowerCase(), r)
+        if (r.user?.name) spByName.set(r.user.name.toLowerCase(), r)
+      })
+    }
+
     return employees.map(emp => {
       const rec = store.audits[`${emp.id}_${date}`] || { userId: emp.id, date, slots: {} }
       let calls = 0, answered = 0, converted = 0, unanswered = 0, ignored = 0, sales = 0, done = 0, slotsMissed = 0
@@ -379,13 +389,27 @@ export function DataProvider({ children }) {
           slotsMissed++
         }
       })
+
+      const sp = (emp.email && spByEmail.get(emp.email.toLowerCase())) || spByName.get((emp.name || '').toLowerCase())
+      let fromSalepoint = false
+      if (calls === 0 && sp && ((sp.totalAttempted || 0) > 0 || (sp.cumulative?.totalSinceMorning || 0) > 0)) {
+        calls = Number(sp.totalAttempted || sp.cumulative?.totalSinceMorning || 0)
+        answered = Number(sp.cumulative?.totalSinceMorning || 0)
+        converted = Number(sp.convertedCount || 0)
+        unanswered = Number(sp.notPicked || 0)
+        fromSalepoint = true
+      }
+
       return {
         userId: emp.id,
         name: emp.name,
+        email: emp.email,
         avatarColor: emp.avatarColor,
         teams: emp.teams || [],
         calls, answered, converted, unanswered, ignored, sales, done, slotsMissed,
         totalSlots: store.config.slots.length,
+        fromSalepoint,
+        salepoint: sp || null,
         data: rec,
         escalations: store.escalations.filter(e => e.userId === emp.id && e.status === 'Open'),
       }

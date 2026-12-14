@@ -3,6 +3,7 @@ import { AlertTriangle, Clock, ArrowUp } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useData } from '../../context/DataContext'
 import { useToast } from '../../context/ToastContext'
+import EmployeeSelect from '../../components/EmployeeSelect'
 
 export default function ManagerEscalations() {
   const { user } = useAuth()
@@ -45,9 +46,7 @@ export default function ManagerEscalations() {
           <div className="form-grid-2">
             <div className="field-group">
               <label className="field-label">Employee</label>
-              <select value={selectedEmpId} onChange={e => setEmpId(e.target.value)}>
-                {employees.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
-              </select>
+              <EmployeeSelect employees={employees} value={selectedEmpId} onChange={setEmpId} />
             </div>
             <div className="field-group">
               <label className="field-label">Reason</label>
