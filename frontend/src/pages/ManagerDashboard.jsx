@@ -7,6 +7,7 @@ import { useToast } from '../context/ToastContext'
 import MetricCard from '../components/MetricCard'
 import PerformanceChart from '../components/PerformanceChart'
 import { WorkbookSummaryCard } from '../components/shared/WorkbookDataView'
+import FilterSelect from '../components/FilterSelect'
 import { formatDate, calcPercentage } from '../utils/helpers'
 
 export default function ManagerDashboard() {
@@ -71,10 +72,15 @@ export default function ManagerDashboard() {
           <div className="page-subtitle">{formatDate()} &middot; Daily Org Target: <strong className="tabular">{store.config.dailyCallTarget}</strong> calls</div>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <select value={teamFilter} onChange={e => setTeamFilter(e.target.value)} aria-label="Filter by team" style={{ width: 'auto', minWidth: 160 }}>
-            <option value="ALL">All Teams ({store.teams.length})</option>
-            {store.teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </select>
+          <FilterSelect
+            ariaLabel="Filter by team"
+            value={teamFilter}
+            onChange={setTeamFilter}
+            options={[
+              { value: 'ALL', label: `All Teams (${store.teams.length})` },
+              ...store.teams.map(t => ({ value: t.id, label: t.name })),
+            ]}
+          />
           <button
             className="btn btn-outline btn-sm"
             disabled={syncingWb}

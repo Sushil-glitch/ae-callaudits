@@ -5,6 +5,7 @@ import { useData } from '../../context/DataContext'
 import { useToast } from '../../context/ToastContext'
 import { apiFetch } from '../../services/api'
 import MetricCard from '../MetricCard'
+import FilterSelect from '../FilterSelect'
 
 export function WorkbookSummaryCard({ targetTo, snapshot }) {
   const wbCounts = snapshot?.counts || {}
@@ -351,10 +352,15 @@ export default function WorkbookDataView() {
           />
         </div>
 
-        <select value={teamFilter} onChange={e => setTeamFilter(e.target.value)} aria-label="Filter by team">
-          <option value="ALL">All Teams</option>
-          {teamOptions.map(name => <option key={name} value={name}>{name}</option>)}
-        </select>
+        <FilterSelect
+          ariaLabel="Filter by team"
+          value={teamFilter}
+          onChange={setTeamFilter}
+          options={[
+            { value: 'ALL', label: 'All Teams' },
+            ...teamOptions.map(name => ({ value: name, label: name })),
+          ]}
+        />
 
         {(tab === 'salepoint' || tab === 'reports') && (
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer', whiteSpace: 'nowrap' }}>
@@ -371,12 +377,18 @@ export default function WorkbookDataView() {
         )}
 
         {tab === 'tasks' && (
-          <select value={taskStatus} onChange={e => setTaskStatus(e.target.value)}>
-            <option value="ALL">All Statuses</option>
-            <option value="PENDING">Pending</option>
-            <option value="IN_PROGRESS">In Progress</option>
-            <option value="COMPLETED">Completed</option>
-          </select>
+          <FilterSelect
+            ariaLabel="Filter by task status"
+            value={taskStatus}
+            onChange={setTaskStatus}
+            minWidth={145}
+            options={[
+              { value: 'ALL', label: 'All Statuses' },
+              { value: 'PENDING', label: 'Pending' },
+              { value: 'IN_PROGRESS', label: 'In Progress' },
+              { value: 'COMPLETED', label: 'Completed' },
+            ]}
+          />
         )}
       </div>
 

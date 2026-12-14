@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext'
 import { useData } from '../../context/DataContext'
 import { useToast } from '../../context/ToastContext'
 import { getDateOffset } from '../../services/mockStore'
+import FilterSelect from '../../components/FilterSelect'
 
 export default function ManagerAudits() {
   const { user } = useAuth()
@@ -54,10 +55,15 @@ export default function ManagerAudits() {
 
       <div className="filter-bar">
         <input type="date" value={dateFilter} onChange={e => setDateFilter(e.target.value)} aria-label="Audit date" />
-        <select value={teamFilter} onChange={e => setTeamFilter(e.target.value)} aria-label="Filter by team">
-          <option value="ALL">All Teams ({store.teams.length})</option>
-          {store.teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-        </select>
+        <FilterSelect
+          ariaLabel="Filter by team"
+          value={teamFilter}
+          onChange={setTeamFilter}
+          options={[
+            { value: 'ALL', label: `All Teams (${store.teams.length})` },
+            ...store.teams.map(t => ({ value: t.id, label: t.name })),
+          ]}
+        />
         <div className="input-wrap" style={{ flex: 1, minWidth: 200 }}>
           <Search size={15} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
           <input
@@ -68,12 +74,18 @@ export default function ManagerAudits() {
             style={{ paddingLeft: 34, width: '100%' }}
           />
         </div>
-        <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} aria-label="Filter by slot status">
-          <option value="all">All Statuses</option>
-          <option value="submitted">Submitted</option>
-          <option value="missed">Missed</option>
-          <option value="pending">Pending</option>
-        </select>
+        <FilterSelect
+          ariaLabel="Filter by slot status"
+          value={statusFilter}
+          onChange={setStatusFilter}
+          minWidth={145}
+          options={[
+            { value: 'all', label: 'All Statuses' },
+            { value: 'submitted', label: 'Submitted' },
+            { value: 'missed', label: 'Missed' },
+            { value: 'pending', label: 'Pending' },
+          ]}
+        />
       </div>
 
       {filteredCards.length === 0 ? (
