@@ -312,19 +312,19 @@ export default function WorkbookDataView() {
 
       <div className="tabs-line" role="tablist">
         <button className={`tab-line-btn ${tab === 'salepoint' ? 'active' : ''}`} onClick={() => setTab('salepoint')}>
-          Salepoint Calls ({spRows.length})
+          Salepoint Calls ({filteredSalepoint.length})
         </button>
         <button className={`tab-line-btn ${tab === 'reports' ? 'active' : ''}`} onClick={() => setTab('reports')}>
-          EOD &amp; Reports ({repRows.length})
+          EOD &amp; Reports ({filteredReports.length})
         </button>
         <button className={`tab-line-btn ${tab === 'tasks' ? 'active' : ''}`} onClick={() => setTab('tasks')}>
-          Tasks ({tasks.length})
+          Tasks ({filteredTasks.length})
         </button>
         <button className={`tab-line-btn ${tab === 'org' ? 'active' : ''}`} onClick={() => setTab('org')}>
-          Teams &amp; Users ({wbUsers.length})
+          Teams &amp; Users ({filteredUsers.length})
         </button>
         <button className={`tab-line-btn ${tab === 'workbooks' ? 'active' : ''}`} onClick={() => setTab('workbooks')}>
-          Workbooks ({workbooks.length})
+          Workbooks ({filteredWorkbooks.length})
         </button>
       </div>
 
@@ -390,7 +390,7 @@ export default function WorkbookDataView() {
         <>
           {tab === 'salepoint' && (
             <div className="tbl-wrap">
-              <table className="tbl">
+              <table className="tbl tbl-compact">
                 <thead>
                   <tr>
                     <th>Employee</th>
@@ -438,7 +438,7 @@ export default function WorkbookDataView() {
 
           {tab === 'reports' && (
             <div className="tbl-wrap">
-              <table className="tbl">
+              <table className="tbl tbl-compact">
                 <thead>
                   <tr>
                     <th>Employee</th>
@@ -487,7 +487,7 @@ export default function WorkbookDataView() {
 
           {tab === 'tasks' && (
             <div className="tbl-wrap">
-              <table className="tbl">
+              <table className="tbl tbl-compact">
                 <thead>
                   <tr>
                     <th>Task</th>
@@ -534,13 +534,6 @@ export default function WorkbookDataView() {
             </div>
           )}
 
-          {(tab === 'salepoint' || tab === 'reports' || tab === 'org') && (
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer', whiteSpace: 'nowrap' }}>
-            <input type="checkbox" checked={hideTestAccounts} onChange={e => setHideTestAccounts(e.target.checked)} />
-            Hide test accounts
-          </label>
-        )}
-
         {tab === 'org' && (
             <>
               <div className="team-cards" style={{ marginBottom: 20 }}>
@@ -586,7 +579,7 @@ export default function WorkbookDataView() {
 
           {tab === 'workbooks' && (
             <div className="tbl-wrap">
-              <table className="tbl">
+              <table className="tbl tbl-compact">
                 <thead>
                   <tr><th>Title</th><th>Owner</th><th>Team</th><th>Sheets</th><th>Version</th><th>Last Updated</th></tr>
                 </thead>
