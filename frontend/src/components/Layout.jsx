@@ -4,7 +4,7 @@ import {
   Phone, LogOut, Menu, X, Bell, LayoutDashboard, History, RefreshCw,
   BarChart3, AlertTriangle, CheckSquare, User, Users, Shield,
   Sliders, FileText, Cpu, Activity, Megaphone, ClipboardList,
-  Search, PanelLeftClose, PanelLeftOpen, Database
+  Search, PanelLeftClose, PanelLeftOpen, Database, ArrowLeftRight, Plus, Check
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useData } from '../context/DataContext'
@@ -56,7 +56,7 @@ const EMPLOYEE_MOBILE_TABS = [
 ]
 
 export default function Layout({ children }) {
-  const { user, logout } = useAuth()
+  const { user, logout, savedAccounts, switchAccount, prepareAddAccount } = useAuth()
   const { getStore, getPendingApprovals, markNotificationRead, markAllNotificationsRead } = useData()
   const { addToast } = useToast()
   const navigate = useNavigate()
@@ -64,6 +64,7 @@ export default function Layout({ children }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
+  const [switchOpen, setSwitchOpen] = useState(false)
   const [cmdOpen, setCmdOpen] = useState(false)
   const [cmdQuery, setCmdQuery] = useState('')
 
@@ -152,8 +153,112 @@ export default function Layout({ children }) {
           ))}
         </nav>
 
-        <div className="sidebar-footer">
-          <div className="sidebar-user-card">
+        <div className="sidebar-footer" style={{ position: 'relative' }}>
+          {switchOpen && (
+            <div
+              style={{
+                position: 'absolute',
+                bottom: 'calc(100% + 6px)',
+                left: 12,
+                right: 12,
+                zIndex: 60,
+                background: 'var(--surface)',
+                border: '1px solid var(--border)',
+                borderRadius: 10,
+                boxShadow: 'var(--shadow-2, 0 12px 28px rgba(15, 23, 42, 0.16))',
+                padding: 6,
+              }}
+            >
+              <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', padding: '4px 8px' }}>
+                Switch Account
+              </div>
+              {savedAccounts.map(acc => {
+                const isActive = acc.id === user.id
+                const roleLabel = acc.role === 'admin' ? 'Super Admin' : acc.role === 'manager' ? 'Manager' : 'Employee'
+                return (
+                  <button
+                    key={acc.id}
+                    type="button"
+                    onClick={async () => {
+                      setSwitchOpen(false)
+                      if (isActive) return
+                      const res = await switchAccount(acc.id)
+                      if (res.success) {
+                        const dest = res.user.role === 'admin' ? '/admin' : res.user.role === 'manager' ? '/manager' : '/employee'
+                        navigate(dest, { replace: true })
+                        addToast(`Switched to ${res.user.name} (${roleLabel})`, 'success')
+                      } else {
+                        addToast(res.error || 'Session expired. Please sign in again.', 'warning')
+                        prepareAddAccount()
+                        navigate('/login')
+                      }
+                    }}
+                    style={{
+                      width: '100%',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      padding: '7px 8px',
+                      borderRadius: 7,
+                      border: 'none',
+                      background: isActive ? 'var(--primary-subtle)' : 'transparent',
+                      color: 'var(--text)',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      fontFamily: 'inherit',
+                    }}
+                  >
+                    <div className="avatar-sm" style={{ background: acc.avatarColor || '#2563EB', flexShrink: 0 }}>
+                      {acc.name?.[0] || 'U'}
+                    </div>
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ fontSize: 12.5, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {acc.name}
+                      </div>
+                      <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>{roleLabel}</div>
+                    </div>
+                    {isActive && <Check size={14} color="var(--primary)" />}
+                  </button>
+                )
+              })}
+              <button
+                type="button"
+                onClick={() => {
+                  setSwitchOpen(false)
+                  prepareAddAccount()
+                  navigate('/login')
+                }}
+                style={{
+                  width: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '8px',
+                  marginTop: 4,
+                  borderTop: '1px solid var(--border-light)',
+                  borderLeft: 'none',
+                  borderRight: 'none',
+                  borderBottom: 'none',
+                  background: 'transparent',
+                  color: 'var(--primary)',
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  fontFamily: 'inherit',
+                }}
+              >
+                <Plus size={14} /> Add / Sign in another user
+              </button>
+            </div>
+          )}
+
+          <button
+            type="button"
+            className="sidebar-user-card"
+            onClick={() => setSwitchOpen(o => !o)}
+            title="Switch User"
+            style={{ width: '100%', border: 'none', cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit' }}
+          >
             <div className="avatar-sm" style={{ background: user.avatarColor || '#2563EB' }}>
               {user.name?.[0] || 'U'}
             </div>
@@ -165,7 +270,8 @@ export default function Layout({ children }) {
                 {user.role === 'admin' ? 'Super Admin' : user.role}
               </div>
             </div>
-          </div>
+            <ArrowLeftRight size={14} color="var(--text-muted)" style={{ flexShrink: 0 }} />
+          </button>
         </div>
       </aside>
 
