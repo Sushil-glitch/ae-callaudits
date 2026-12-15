@@ -40,7 +40,7 @@ class ExternalWorkbookAdapter {
     this.apiKey = apiKey
   }
 
-  async request(path, options = {}) {
+  async request(path, options = {}, attempt = 0) {
     const res = await fetch(`${this.baseUrl}${path}`, {
       ...options,
       headers: {
@@ -49,9 +49,17 @@ class ExternalWorkbookAdapter {
         ...(options.headers || {}),
       },
     })
+    if (res.status === 429 && attempt < 1) {
+      const retryAfterSec = Number(res.headers.get('retry-after')) || 2
+      await new Promise(r => setTimeout(r, Math.min(retryAfterSec, 5) * 1000))
+      return this.request(path, options, attempt + 1)
+    }
     const data = await res.json().catch(() => ({}))
     if (!res.ok) {
-      throw new Error(data.error || data.message || `Workbook HTTP ${res.status}`)
+      const errMsg = typeof data.error === 'string'
+        ? data.error
+        : (data.error?.message || data.message || `Workbook HTTP ${res.status}`)
+      throw new Error(errMsg)
     }
     return data
   }
@@ -322,21 +330,35 @@ async function syncAllFromWorkbook(dateInput = null, syncedBy = 'System', io = n
     return { snapshot: emptySnapshot, orgSync: { usersCreated: 0, teamsCreated: 0, membershipsAdded: 0 } }
   }
 
-  const [usersRes, teamsRes, workbooksRes, salepointRes, reportsRes, eodRes, tasksRes] = await Promise.all([
+  const existing = await prisma.workbookSyncSnapshot.findUnique({ where: { syncDate: date } })
+  const settled = await Promise.allSettled([
     adapter.fetchUsers(),
     adapter.fetchTeams(),
     adapter.fetchWorkbooks(),
-    adapter.fetchSalepoint(date).catch(() => ({ data: null })),
-    adapter.fetchReports(date, true).catch(() => ({ data: null })),
-    adapter.fetchEod(date).catch(() => ({ data: [] })),
-    adapter.fetchTasks().catch(() => ({ data: [] })),
+    adapter.fetchSalepoint(date),
+    adapter.fetchReports(date, true),
+    adapter.fetchEod(date),
+    adapter.fetchTasks(),
   ])
 
-  const rawUsers = usersRes?.data || []
-  const rawTeams = teamsRes?.data || []
-  const rawWorkbooks = workbooksRes?.data || []
-  const rawTasks = tasksRes?.data || []
-  const rawEod = Array.isArray(eodRes?.data) ? eodRes.data : []
+  const allFailed = settled.every(r => r.status === 'rejected')
+  if (allFailed) {
+    throw new Error(settled[0].reason?.message || 'WorkBook API rate limit or network error')
+  }
+
+  const usersRes = settled[0].status === 'fulfilled' ? settled[0].value : null
+  const teamsRes = settled[1].status === 'fulfilled' ? settled[1].value : null
+  const workbooksRes = settled[2].status === 'fulfilled' ? settled[2].value : null
+  const salepointRes = settled[3].status === 'fulfilled' ? settled[3].value : null
+  const reportsRes = settled[4].status === 'fulfilled' ? settled[4].value : null
+  const eodRes = settled[5].status === 'fulfilled' ? settled[5].value : null
+  const tasksRes = settled[6].status === 'fulfilled' ? settled[6].value : null
+
+  const rawUsers = usersRes?.data || existing?.users || []
+  const rawTeams = teamsRes?.data || existing?.teams || []
+  const rawWorkbooks = workbooksRes?.data || existing?.workbooks || []
+  const rawTasks = tasksRes ? (tasksRes.data || []) : (existing?.tasks || [])
+  const rawEod = eodRes ? (Array.isArray(eodRes.data) ? eodRes.data : []) : (existing?.eod || [])
 
   const realUsers = rawUsers.filter(u => isRealWorkbookEmail(u.email))
   const realTeams = rawTeams.map(t => ({
@@ -347,7 +369,7 @@ async function syncAllFromWorkbook(dateInput = null, syncedBy = 'System', io = n
   const realEod = rawEod.filter(e => isRealWorkbookEmail(e.user?.email))
   const realTasks = rawTasks.filter(t => !t.assignedTo?.email || isRealWorkbookEmail(t.assignedTo.email))
 
-  const spData = salepointRes?.data || salepointRes || {}
+  const spData = salepointRes ? (salepointRes.data || salepointRes || {}) : (existing?.salepoint || {})
   const spRows = (spData.rows || []).filter(r => isRealWorkbookEmail(r.user?.email))
   const salepoint = {
     date: spData.date || date,
@@ -357,7 +379,7 @@ async function syncAllFromWorkbook(dateInput = null, syncedBy = 'System', io = n
     rows: spRows,
   }
 
-  const repData = reportsRes?.data || {}
+  const repData = reportsRes ? (reportsRes.data || {}) : (existing?.reports || {})
   const repRows = (repData.rows || []).filter(r => isRealWorkbookEmail(r.user?.email))
   const reports = {
     period: repData.period || 'day',
