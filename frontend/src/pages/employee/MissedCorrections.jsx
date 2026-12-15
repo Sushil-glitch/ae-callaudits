@@ -21,10 +21,11 @@ export default function MissedCorrections() {
   const [submitting, setSubmitting] = useState(false)
 
   const selectedSlot = store.audits?.[`${user.id}_${date}`]?.slots?.[slotId]
-  const hasSubmittedAudit = Boolean(selectedSlot?.submissionId)
+  const hasSubmittedAudit = Boolean(selectedSlot?.submissionId && selectedSlot?.status === 'submitted')
+  const isMissedSlot = selectedSlot?.status === 'missed'
 
   useEffect(() => {
-    if (selectedSlot?.submissionId && selectedSlot.data) {
+    if (hasSubmittedAudit && selectedSlot?.data) {
       setProposedCalls(String(selectedSlot.data.totalCalls ?? ''))
       setProposedAnswered(String(selectedSlot.data.answered ?? 0))
       setProposedConverted(String(selectedSlot.data.converted ?? 0))
@@ -35,7 +36,7 @@ export default function MissedCorrections() {
       setProposedConverted('')
       setProposedSalesPts('')
     }
-  }, [date, slotId, selectedSlot?.submissionId, selectedSlot?.data])
+  }, [date, slotId, hasSubmittedAudit, selectedSlot?.data])
 
   const missedSlots = []
   Object.values(store.audits)
@@ -116,7 +117,9 @@ export default function MissedCorrections() {
             <div style={{ fontSize: 12, marginBottom: 12, color: hasSubmittedAudit ? 'var(--text-secondary)' : 'var(--amber)' }}>
               {hasSubmittedAudit
                 ? `Current submitted values: ${selectedSlot.data?.totalCalls || 0} calls, ${selectedSlot.data?.answered || 0} answered, ${selectedSlot.data?.converted || 0} converted, ${selectedSlot.data?.salesPoints || 0} pts`
-                : 'No submitted audit found for this date and slot.'}
+                : isMissedSlot
+                  ? 'This slot is marked Missed — corrections only apply to submitted audits.'
+                  : 'No submitted audit found for this date and slot.'}
             </div>
             <div className="form-grid-2">
               <div className="field-group">
@@ -149,17 +152,20 @@ export default function MissedCorrections() {
           {missedSlots.length === 0 ? (
             <div className="empty-state">No missed slots recorded. Great job!</div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {missedSlots.map((m, i) => (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: 460, overflowY: 'auto', paddingRight: 4 }}>
+              {missedSlots.map((m, i) => {
+                const isAuto = m.missApproved === null && m.missReason === 'Auto-detected missed deadline'
+                const statusLabel = m.missApproved === true ? 'Approved' : m.missApproved === false ? 'Rejected' : isAuto ? 'Auto-detected' : 'Awaiting Approval'
+                return (
                 <div key={i} className={`miss-box ${m.missApproved === null ? 'waiting' : m.missApproved ? 'ok' : 'no'}`}>
                   <div>
-                    <strong>{m.date} &middot; {m.slotLabel}</strong> —{' '}
-                    {m.missApproved === null ? 'Awaiting Approval' : m.missApproved ? 'Approved' : 'Rejected'}
+                    <strong>{m.date} &middot; {m.slotLabel}</strong> — {statusLabel}
                     <div style={{ marginTop: 2 }}>{m.missReason}</div>
                     {m.reviewNote && <div style={{ marginTop: 4, fontSize: 12, color: 'var(--text-secondary)' }}>Manager note: {m.reviewNote}</div>}
                   </div>
                 </div>
-              ))}
+                )
+              })}
             </div>
           )}
         </div>

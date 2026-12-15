@@ -102,7 +102,13 @@ export default function AuditHistory() {
                   </span>
                   {r.status === 'missed' && (
                     <div style={{ fontSize: 11, marginTop: 3, color: r.missApproved === true ? 'var(--green)' : r.missApproved === false ? 'var(--red)' : 'var(--amber)' }}>
-                      {r.missApproved === true ? 'Approved' : r.missApproved === false ? 'Rejected' : 'Awaiting Approval'}
+                      {r.missApproved === true
+                        ? 'Approved'
+                        : r.missApproved === false
+                          ? 'Rejected'
+                          : r.missReason === 'Auto-detected missed deadline'
+                            ? 'Auto-detected'
+                            : 'Awaiting Approval'}
                       {r.missReason ? ` · ${r.missReason}` : ''}
                     </div>
                   )}
