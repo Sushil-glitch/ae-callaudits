@@ -9,10 +9,10 @@ export default function EmployeeAnalytics() {
   const { getStore } = useData()
   const store = getStore()
 
-  const dailyStats = Object.values(store.audits)
+  const byDate = new Map()
+  Object.values(store.audits)
     .filter(a => a.userId === user.id)
-    .sort((a, b) => a.date.localeCompare(b.date))
-    .map(rec => {
+    .forEach(rec => {
       let calls = 0, answered = 0, converted = 0, sales = 0
       store.config.slots.forEach(s => {
         const sd = rec.slots[s.id]
@@ -23,8 +23,23 @@ export default function EmployeeAnalytics() {
           sales += Number(sd.data.salesPoints || 0)
         }
       })
-      return { date: rec.date, calls, answered, converted, sales }
+      byDate.set(rec.date, { date: rec.date, calls, answered, converted, sales })
     })
+
+  ;(store.myWorkbook?.history || []).forEach(wb => {
+    const cur = byDate.get(wb.date)
+    if (!cur || (cur.calls === 0 && wb.calls > 0)) {
+      byDate.set(wb.date, {
+        date: wb.date,
+        calls: Number(wb.calls || 0),
+        answered: Number(wb.answered || 0),
+        converted: Number(wb.converted || 0),
+        sales: cur?.sales || 0,
+      })
+    }
+  })
+
+  const dailyStats = Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date))
 
   const totals = dailyStats.reduce((acc, d) => ({
     calls: acc.calls + d.calls,

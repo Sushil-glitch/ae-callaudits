@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Phone, CheckCircle, Target, AlertTriangle, Clock, RefreshCw, Megaphone, Flame } from 'lucide-react'
+import { Phone, CheckCircle, Target, AlertTriangle, Clock, RefreshCw, Megaphone, Database } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useData } from '../context/DataContext'
 import { useToast } from '../context/ToastContext'
@@ -38,6 +38,16 @@ export default function EmployeeDashboard() {
       totalUnanswered += Number(sd.data.unanswered || 0)
     }
   })
+
+  const myWbSp = store.myWorkbook?.salepoint || null
+  const wbCalls = Number(myWbSp?.totalAttempted || myWbSp?.cumulative?.totalSinceMorning || 0)
+  const fromWorkbook = totalCalls === 0 && wbCalls > 0
+  if (fromWorkbook) {
+    totalCalls = wbCalls
+    totalAnswered = Number(myWbSp?.cumulative?.totalSinceMorning || 0)
+    totalConverted = Number(myWbSp?.convertedCount || 0)
+    totalUnanswered = Number(myWbSp?.notPicked || 0)
+  }
 
   const nextUpSlot = store.config.slots.find(s => empAudit.slots[s.id]?.status === 'pending')?.id
   const orgTarget = Number(store.config.dailyCallTarget || 160)
@@ -122,11 +132,48 @@ export default function EmployeeDashboard() {
       )}
 
       <div className="metrics">
-        <MetricCard label="Total Calls" value={totalCalls} sub={`${slotsCompleted}/${store.config.slots.length} slots done`} icon={Phone} bgColor="var(--primary-subtle)" fgColor="var(--primary)" />
+        <MetricCard label="Total Calls" value={totalCalls} sub={fromWorkbook ? 'Synced from WorkBook' : `${slotsCompleted}/${store.config.slots.length} slots done`} icon={Phone} bgColor="var(--primary-subtle)" fgColor="var(--primary)" />
         <MetricCard label="Answered" value={totalAnswered} sub={`${calcPercentage(totalAnswered, totalCalls)}% pick rate`} icon={CheckCircle} bgColor="var(--success-bg)" fgColor="var(--success)" />
         <MetricCard label="Converted" value={totalConverted} sub={`${calcPercentage(totalConverted, totalAnswered)}% conversion`} icon={Target} bgColor="var(--purple-subtle)" fgColor="var(--purple)" />
         <MetricCard label="Unanswered" value={totalUnanswered} sub={`${calcPercentage(totalUnanswered, totalCalls)}% missed`} icon={AlertTriangle} bgColor="var(--error-bg)" fgColor="var(--error)" />
       </div>
+
+      {myWbSp && (
+        <div className="card" style={{ marginBottom: 24 }}>
+          <div className="card-header">
+            <div className="card-title"><Database size={17} /> WorkBook Live Sync (SalePoint)</div>
+            <span className="badge badge-info">
+              {myWbSp.lastCallAt ? `Last call ${new Date(myWbSp.lastCallAt).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}` : 'Synced'}
+            </span>
+          </div>
+          <div className="slot-data">
+            <div className="slot-datum">
+              <div className="datum-val">{myWbSp.interval1100 ?? 0}</div>
+              <div className="datum-label">11:00 AM</div>
+            </div>
+            <div className="slot-datum">
+              <div className="datum-val">{myWbSp.interval1240 ?? 0}</div>
+              <div className="datum-label">12:40 PM</div>
+            </div>
+            <div className="slot-datum">
+              <div className="datum-val">{myWbSp.interval1640 ?? 0}</div>
+              <div className="datum-label">4:40 PM</div>
+            </div>
+            <div className="slot-datum">
+              <div className="datum-val">{myWbSp.interval1900 ?? 0}</div>
+              <div className="datum-label">7:00 PM</div>
+            </div>
+            <div className="slot-datum">
+              <div className="datum-val" style={{ color: 'var(--primary)' }}>{myWbSp.positiveCount ?? 0}</div>
+              <div className="datum-label">Positive</div>
+            </div>
+            <div className="slot-datum">
+              <div className="datum-val" style={{ color: 'var(--success)' }}>{myWbSp.convertedCount ?? 0}</div>
+              <div className="datum-label">Converted</div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="form-grid-2" style={{ marginBottom: 24 }}>
         <div className="card">

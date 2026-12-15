@@ -82,6 +82,7 @@ export default function EmployeeTasks() {
   const myTasks = store.tasks
     .filter(t => t.assigneeId === user.id)
     .filter(t => filter === 'All' || t.status === filter)
+  const wbTasks = store.myWorkbook?.tasks || []
 
   async function handleStatus(taskId, nextStatus) {
     try {
@@ -141,6 +142,32 @@ export default function EmployeeTasks() {
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {wbTasks.length > 0 && (
+        <div className="card" style={{ marginTop: 24 }}>
+          <div className="card-header">
+            <div className="card-title"><ClipboardList size={17} /> Synced WorkBook Tasks ({wbTasks.length})</div>
+            <span className="badge badge-info">Read-only from WorkBook</span>
+          </div>
+          <div className="tbl-wrap">
+            <table className="tbl">
+              <thead>
+                <tr><th>Task</th><th>Priority</th><th>Due Date</th><th>Status</th></tr>
+              </thead>
+              <tbody>
+                {wbTasks.map((wt, idx) => (
+                  <tr key={wt.id || idx}>
+                    <td style={{ fontWeight: 600 }}>{wt.title || wt.name || 'Task'}</td>
+                    <td>{wt.priority || '—'}</td>
+                    <td>{wt.dueDate ? String(wt.dueDate).slice(0, 10) : '—'}</td>
+                    <td><span className="badge badge-pending">{wt.status || 'OPEN'}</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 

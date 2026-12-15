@@ -99,6 +99,61 @@ filesRouter.delete('/:id', requireAuth, async (req, res) => {
 })
 
 // --- WORKBOOK INTEGRATION ---
+workbookRouter.get('/my', requireAuth, async (req, res) => {
+  try {
+    const date = (req.query.date || getIstDateString()).slice(0, 10)
+    const emailLower = (req.user.email || '').trim().toLowerCase()
+    const nameLower = (req.user.name || '').trim().toLowerCase()
+    const matchesUser = (u) => {
+      if (!u) return false
+      const ue = (u.email || '').trim().toLowerCase()
+      const un = (u.name || '').trim().toLowerCase()
+      return (emailLower && ue && ue === emailLower) || (nameLower && un && un === nameLower)
+    }
+
+    const snapshots = await prisma.workbookSyncSnapshot.findMany({
+      orderBy: { syncDate: 'desc' },
+      take: 14,
+    })
+    const todaySnap = snapshots.find(s => s.syncDate === date) || snapshots[0] || null
+
+    const spRows = Array.isArray(todaySnap?.salepoint?.rows) ? todaySnap.salepoint.rows : []
+    const mySalepoint = spRows.find(r => matchesUser(r.user)) || null
+
+    const repRows = Array.isArray(todaySnap?.reports?.rows) ? todaySnap.reports.rows : []
+    const myReport = repRows.find(r => matchesUser(r.user)) || null
+
+    const allTasks = Array.isArray(todaySnap?.tasks) ? todaySnap.tasks : []
+    const myTasks = allTasks.filter(t => matchesUser(t.assignee || t.assignedTo || t.user || { email: t.assigneeEmail, name: t.assigneeName }))
+
+    const history = snapshots
+      .map(snap => {
+        const rows = Array.isArray(snap.salepoint?.rows) ? snap.salepoint.rows : []
+        const r = rows.find(row => matchesUser(row.user))
+        if (!r) return null
+        const calls = Number(r.totalAttempted || r.cumulative?.totalSinceMorning || 0)
+        const answered = Number(r.cumulative?.totalSinceMorning || 0)
+        const converted = Number(r.convertedCount || 0)
+        const unanswered = Number(r.notPicked || 0)
+        return { date: snap.syncDate, calls, answered, converted, unanswered }
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.date.localeCompare(b.date))
+
+    res.json({
+      date,
+      syncedAt: todaySnap?.syncedAt || null,
+      checkpoints: todaySnap?.salepoint?.checkpoints || [],
+      salepoint: mySalepoint,
+      report: myReport,
+      tasks: myTasks,
+      history,
+    })
+  } catch (err) {
+    res.status(500).json({ error: err.message })
+  }
+})
+
 workbookRouter.get('/', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER'), async (req, res) => {
   const date = req.query.date || getIstDateString()
   const [connection, mappings, outbox, logs, snapshot] = await Promise.all([

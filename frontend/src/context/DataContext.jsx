@@ -28,6 +28,7 @@ const EMPTY_STORE = {
   automations: [],
   activityLogs: [],
   workbook: { connection: null, outbox: [], logs: [], snapshot: null },
+  myWorkbook: { date: null, syncedAt: null, checkpoints: [], salepoint: null, report: null, tasks: [], history: [] },
 }
 
 function getTodayIst() {
@@ -56,7 +57,7 @@ export function DataProvider({ children }) {
     const run = (async () => {
       try {
       const today = getTodayIst()
-      const [settingsRes, slotsRes, auditsRes, followupsRes, tasksRes, notifRes, annRes, teamsRes, approvalsRes] = await Promise.all([
+      const [settingsRes, slotsRes, auditsRes, followupsRes, tasksRes, notifRes, annRes, teamsRes, approvalsRes, myWbRes] = await Promise.all([
         apiFetch('/settings'),
         apiFetch(`/audit-slots?date=${today}`),
         apiFetch('/audits?pageSize=100'),
@@ -66,6 +67,7 @@ export function DataProvider({ children }) {
         apiFetch('/announcements'),
         apiFetch('/teams'),
         apiFetch('/approvals'),
+        apiFetch(`/workbook/my?date=${today}`).catch(() => null),
       ])
 
       const extra = { approvals: approvalsRes.approvals || [] }
@@ -153,6 +155,7 @@ export function DataProvider({ children }) {
         automations: (extra.automations || []).map(r => ({ ...r, enabled: r.isEnabled, trigger: r.cronExpr, action: r.jobKey })),
         activityLogs: extra.activityLogs || [],
         workbook: extra.workbook || { connection: null, outbox: [], logs: [], snapshot: null },
+        myWorkbook: myWbRes || { date: today, syncedAt: null, checkpoints: [], salepoint: null, report: null, tasks: [], history: [] },
       })
       hasLoadedRef.current = true
       lastSyncAtRef.current = Date.now()
