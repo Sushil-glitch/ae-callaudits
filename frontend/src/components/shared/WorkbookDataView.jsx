@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { Database, RefreshCw, Users, Phone, CheckSquare, FileText, Layers, Search, Clock, ArrowRight } from 'lucide-react'
+import { Database, RefreshCw, Users, Phone, CheckSquare, FileText, Layers, Search, Clock, ArrowRight, Download } from 'lucide-react'
 import { useData } from '../../context/DataContext'
 import { useToast } from '../../context/ToastContext'
 import { apiFetch } from '../../services/api'
@@ -230,6 +230,92 @@ export default function WorkbookDataView() {
 
   const wbConn = store.workbook?.connection
 
+  function csvSafe(val) {
+    const s = String(val ?? '')
+    const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s
+    return `"${safe.replace(/"/g, '""')}"`
+  }
+
+  function handleExportCsv() {
+    let headers = []
+    let rows = []
+    if (tab === 'salepoint') {
+      headers = ['Employee', 'Email', 'Team', '11:00', '12:40', '16:40', '19:00', 'Answered', 'Not Picked', 'Attempted', 'Answer %', 'Positive', 'Converted', 'Last Call']
+      rows = filteredSalepoint.map(r => [
+        r.user?.name || '',
+        r.user?.email || '',
+        (r.user?.teams || []).map(t => t.name).join(' | '),
+        r.intervals?.slot1100 ?? 0,
+        r.intervals?.slot1240 ?? 0,
+        r.intervals?.slot1640 ?? 0,
+        r.intervals?.slot1900 ?? 0,
+        r.cumulative?.totalSinceMorning ?? 0,
+        r.notPicked ?? 0,
+        r.totalAttempted ?? 0,
+        `${r.answerRate ?? 0}%`,
+        r.positiveCount ?? 0,
+        r.convertedCount ?? 0,
+        formatTime(r.lastCallAt),
+      ])
+    } else if (tab === 'reports') {
+      headers = ['Employee', 'Email', 'Team', 'Status', 'Cells Updated', 'Calls Attempted', 'Submitted At']
+      rows = filteredReports.map(r => {
+        const eodItem = r.eodIntelligence || eodByUserId.get(r.user?.id)
+        return [
+          r.user?.name || '',
+          r.user?.email || '',
+          (r.user?.teams || []).map(t => t.name).join(' | '),
+          r.status || 'NOT_SUBMITTED',
+          eodItem?.systemAudit?.totalCellsUpdated ?? 0,
+          eodItem?.systemAudit?.callMetrics?.totalCallsAttempted ?? 0,
+          formatTime(r.submittedAt),
+        ]
+      })
+    } else if (tab === 'tasks') {
+      headers = ['Title', 'Assigned To', 'Assigned By', 'Priority', 'Status', 'Due Date']
+      rows = filteredTasks.map(t => [
+        t.title || '',
+        t.assignedTo?.name || '',
+        t.assignedBy?.name || '',
+        t.priority || '',
+        t.status || '',
+        t.dueDate ? String(t.dueDate).slice(0, 10) : '',
+      ])
+    } else if (tab === 'org') {
+      headers = ['Name', 'Email', 'Teams', 'System Role', 'Status']
+      rows = filteredUsers.map(u => [
+        u.name || '',
+        u.email || '',
+        (u.teams || []).map(t => t.name).join(' | '),
+        u.systemRole || '',
+        u.status || '',
+      ])
+    } else {
+      headers = ['Title', 'Team', 'Owner', 'Rows', 'Updated At']
+      rows = filteredWorkbooks.map(w => [
+        w.title || '',
+        w.styles?.teamName || '',
+        w.owner?.name || '',
+        w._count?.rows ?? w.rowCount ?? 0,
+        formatTime(w.updatedAt),
+      ])
+    }
+
+    if (rows.length === 0) {
+      addToast('No rows match the current filter to export.', 'warning')
+      return
+    }
+    const csv = [headers.map(csvSafe).join(','), ...rows.map(r => r.map(csvSafe).join(','))].join('\n')
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `workbook-${tab}-${selectedDate}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+    addToast(`Exported ${rows.length} rows to CSV!`, 'success')
+  }
+
   return (
     <div className="page">
       <div className="page-header">
@@ -252,6 +338,9 @@ export default function WorkbookDataView() {
           />
           <button className="btn btn-primary btn-sm" onClick={handleSyncNow} disabled={syncing}>
             <RefreshCw size={14} /> {syncing ? 'Syncing All...' : 'Sync All Data'}
+          </button>
+          <button className="btn btn-outline btn-sm" onClick={handleExportCsv} disabled={!snapshot}>
+            <Download size={14} /> Export CSV
           </button>
         </div>
       </div>
