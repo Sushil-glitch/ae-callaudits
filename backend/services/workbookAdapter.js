@@ -331,6 +331,10 @@ async function syncAllFromWorkbook(dateInput = null, syncedBy = 'System', io = n
   }
 
   const existing = await prisma.workbookSyncSnapshot.findUnique({ where: { syncDate: date } })
+  if (existing?.syncedAt && Date.now() - new Date(existing.syncedAt).getTime() < 45 * 1000 && existing.counts?.provider === 'external') {
+    return { snapshot: existing, orgSync: { usersCreated: 0, teamsCreated: 0, membershipsAdded: 0 }, cached: true }
+  }
+
   const settled = await Promise.allSettled([
     adapter.fetchUsers(),
     adapter.fetchTeams(),
@@ -343,6 +347,9 @@ async function syncAllFromWorkbook(dateInput = null, syncedBy = 'System', io = n
 
   const allFailed = settled.every(r => r.status === 'rejected')
   if (allFailed) {
+    if (existing) {
+      return { snapshot: existing, orgSync: { usersCreated: 0, teamsCreated: 0, membershipsAdded: 0 }, cached: true, rateLimited: true }
+    }
     throw new Error(settled[0].reason?.message || 'WorkBook API rate limit or network error')
   }
 
