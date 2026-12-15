@@ -87,7 +87,12 @@ export default function AdminEscalations() {
                     <button type="button" className="btn btn-red btn-sm" onClick={() => handleResolve(esc.id, 'decline')}>Decline</button>
                   </div>
                 ) : (
-                  <div><strong>{esc.status === 'Declined' ? 'Declined' : 'Accepted'}{esc.resolvedBy ? ` by ${esc.resolvedBy}` : ''}:</strong> {esc.resolutionNote}</div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <div><strong>{esc.status === 'Declined' ? 'Declined' : 'Accepted'}{esc.resolvedBy ? ` by ${esc.resolvedBy}` : ''}:</strong> {esc.resolutionNote}</div>
+                    <div style={{ fontSize: 12, fontWeight: 600, color: esc.status === 'Declined' ? 'var(--amber)' : 'var(--green)' }}>
+                      {esc.status === 'Declined' ? 'Escalation declined — no email sent to employee.' : 'Email sent to employee via manager.'}
+                    </div>
+                  </div>
                 )}
               </div>
             </div>

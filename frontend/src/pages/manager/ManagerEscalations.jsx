@@ -25,7 +25,7 @@ export default function ManagerEscalations() {
     try {
       await escalateEmployee(selectedEmpId, user.name, reason.trim())
       setReason('')
-      addToast('Escalation submitted to Super Admin.', 'warning')
+      addToast('Escalation submitted — Super Admin notified via email for approval.', 'info')
     } catch (err) {
       addToast(err.message || 'Failed to submit escalation.', 'error')
     }
@@ -80,7 +80,14 @@ export default function ManagerEscalations() {
               </div>
               <div className="escalation-note">
                 <span><strong>Reason:</strong> {esc.reason}</span>
-                {esc.resolutionNote && <span><strong>Resolution:</strong> {esc.resolutionNote}</span>}
+                {esc.resolutionNote && <span><strong>Note:</strong> {esc.resolutionNote}</span>}
+                <span style={{ fontSize: 12, fontWeight: 600, color: esc.status === 'Resolved' ? 'var(--green)' : esc.status === 'Declined' ? 'var(--amber)' : 'var(--text-muted)' }}>
+                  {esc.status === 'Resolved'
+                    ? 'Email sent to employee (CC sent to manager).'
+                    : esc.status === 'Declined'
+                      ? 'Declined by Super Admin — no email sent.'
+                      : 'Pending Super Admin approval — email not sent yet.'}
+                </span>
               </div>
             </div>
             )
