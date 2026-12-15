@@ -419,6 +419,7 @@ announcementsRouter.post('/', requireAuth, requireRole('MANAGER', 'SUPER_ADMIN')
 
   const io = req.app.get('io')
   if (io) {
+    io.emit('announcement:new', announcement)
     recipientIds.forEach(uid => {
       io.to(`user:${uid}`).emit('notification:new', {
         title: `Announcement: ${announcement.title}`,

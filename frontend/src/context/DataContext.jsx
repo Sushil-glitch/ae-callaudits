@@ -163,9 +163,22 @@ export function DataProvider({ children }) {
     const apiUrl = import.meta.env.VITE_API_URL
     const socketUrl = apiUrl && apiUrl.startsWith('http') ? new URL(apiUrl).origin : '/'
     const socket = io(socketUrl, { auth: { token }, withCredentials: true })
-    const refreshEvents = ['audit:submitted', 'approval:reviewed', 'task:assigned', 'escalation:updated', 'workbook:synced']
+    const refreshEvents = [
+      'audit:submitted',
+      'approval:reviewed',
+      'task:assigned',
+      'escalation:updated',
+      'workbook:synced',
+      'notification:new',
+      'announcement:new',
+    ]
     refreshEvents.forEach(ev => socket.on(ev, () => syncFromApi()))
-    return () => socket.disconnect()
+    const onFocus = () => syncFromApi()
+    window.addEventListener('focus', onFocus)
+    return () => {
+      window.removeEventListener('focus', onFocus)
+      socket.disconnect()
+    }
   }, [user, syncFromApi])
 
   const getStore = useCallback(() => store, [store])
