@@ -311,11 +311,29 @@ router.get('/me', requireAuth, (req, res) => {
   res.json({ user: req.user })
 })
 
-router.patch('/profile', requireAuth, validate(z.object({ name: z.string().min(2).max(100), title: z.string().min(2).max(100).optional() })), async (req, res) => {
+router.patch('/profile', requireAuth, validate(z.object({
+  name: z.string().min(2).max(100),
+  email: z.string().email().max(160).optional(),
+  title: z.string().max(100).optional(),
+})), async (req, res) => {
   try {
+    const nextEmail = req.body.email ? req.body.email.trim().toLowerCase() : undefined
+    if (nextEmail) {
+      const existing = await prisma.user.findFirst({
+        where: { email: nextEmail, NOT: { id: req.user.id } },
+        select: { id: true },
+      })
+      if (existing) {
+        return res.status(409).json({ error: 'Email is already in use by another account' })
+      }
+    }
     const updated = await prisma.user.update({
       where: { id: req.user.id },
-      data: { name: req.body.name.trim(), ...(req.body.title ? { title: req.body.title.trim() } : {}) },
+      data: {
+        name: req.body.name.trim(),
+        ...(nextEmail ? { email: nextEmail } : {}),
+        ...(req.body.title !== undefined ? { title: req.body.title.trim() } : {}),
+      },
       include: { role: true },
     })
     res.json({

@@ -14,8 +14,10 @@ export default function EmployeeTasks() {
   const [uploading, setUploading] = useState(false)
 
   useEffect(() => {
-    apiFetch('/files').then(r => setFiles(r.files || [])).catch(() => {})
-  }, [])
+    apiFetch('/files')
+      .then(r => setFiles(r.files || []))
+      .catch(err => addToast(err.message || 'Failed to load attachments.', 'error'))
+  }, [addToast])
 
   async function handleFileUpload(e) {
     const file = e.target.files?.[0]
@@ -47,24 +49,33 @@ export default function EmployeeTasks() {
   }
 
   async function handleDownload(f) {
-    const res = await fetch(`${getApiBase()}/files/${f.id}/download`, {
-      headers: { Authorization: `Bearer ${getAccessToken()}` },
-      credentials: 'include',
-    })
-    if (!res.ok) return addToast('Download failed.', 'error')
-    const blob = await res.blob()
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = f.fileName
-    a.click()
-    URL.revokeObjectURL(url)
+    try {
+      const res = await fetch(`${getApiBase()}/files/${f.id}/download`, {
+        headers: { Authorization: `Bearer ${getAccessToken()}` },
+        credentials: 'include',
+      })
+      if (!res.ok) return addToast('Download failed.', 'error')
+      const blob = await res.blob()
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = f.fileName
+      a.click()
+      URL.revokeObjectURL(url)
+    } catch (err) {
+      addToast(err.message || 'Download failed.', 'error')
+    }
   }
 
   async function handleDeleteFile(id) {
-    await apiFetch(`/files/${id}`, { method: 'DELETE' })
-    setFiles(prev => prev.filter(f => f.id !== id))
-    addToast('Attachment deleted.', 'info')
+    if (!window.confirm('Delete this attachment?')) return
+    try {
+      await apiFetch(`/files/${id}`, { method: 'DELETE' })
+      setFiles(prev => prev.filter(f => f.id !== id))
+      addToast('Attachment deleted.', 'info')
+    } catch (err) {
+      addToast(err.message || 'Failed to delete attachment.', 'error')
+    }
   }
 
   const store = getStore()

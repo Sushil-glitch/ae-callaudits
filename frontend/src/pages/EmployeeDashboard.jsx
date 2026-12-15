@@ -23,7 +23,9 @@ export default function EmployeeDashboard() {
   const today = getDateOffset(0)
   const empAudit = getEmpAudit(user.id, today)
   const myFollowups = store.followups.filter(f => f.userId === user.id && f.date === today)
-  const latestAnn = store.announcements[0]
+  const announcements = store.announcements || []
+  const latestAnn = announcements[0]
+  const [showAllAnns, setShowAllAnns] = useState(false)
 
   let totalCalls = 0, totalAnswered = 0, totalConverted = 0, totalUnanswered = 0, slotsCompleted = 0
   store.config.slots.forEach(s => {
@@ -38,21 +40,24 @@ export default function EmployeeDashboard() {
   })
 
   const nextUpSlot = store.config.slots.find(s => empAudit.slots[s.id]?.status === 'pending')?.id
-  const dailyTarget = Math.round((store.config.dailyCallTarget || 160) / Math.max(store.users.filter(u => u.role === 'employee').length, 1))
+  const orgTarget = Number(store.config.dailyCallTarget || 160)
+  const activeEmpCount = Math.max(store.users.filter(u => u.role === 'employee' && !u.isHidden).length, 1)
+  const dailyTarget = Math.max(Math.min(40, orgTarget), Math.round(orgTarget / activeEmpCount))
   const remainingCalls = Math.max(0, dailyTarget - totalCalls)
 
   async function handleSubmitSlot(slotId, formData) {
     const calls = parseInt(formData.totalCalls, 10)
     if (!calls || calls <= 0) {
       addToast('Please enter total calls greater than 0.', 'warning')
-      return
+      return false
     }
     const res = await submitSlot(user.id, slotId, formData, today)
     if (res?.success === false) {
       addToast(res.error, 'error')
-      return
+      return false
     }
     addToast('Audit data submitted successfully.', 'success')
+    return true
   }
 
   function handleMarkMissed(slotId) {
@@ -89,11 +94,30 @@ export default function EmployeeDashboard() {
       </div>
 
       {latestAnn && (
-        <div className="card" style={{ marginBottom: 20, background: 'var(--primary-subtle)', borderColor: 'var(--primary-border)', display: 'flex', alignItems: 'center', gap: 12 }}>
-          <Megaphone size={18} color="var(--primary)" style={{ flexShrink: 0 }} />
-          <div style={{ fontSize: 13.5 }}>
-            <strong>{latestAnn.title}:</strong> {latestAnn.body}
+        <div className="card" style={{ marginBottom: 20, background: 'var(--primary-subtle)', borderColor: 'var(--primary-border)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <Megaphone size={18} color="var(--primary)" style={{ flexShrink: 0 }} />
+              <div style={{ fontSize: 13.5 }}>
+                <strong>{latestAnn.title}:</strong> {latestAnn.body}
+              </div>
+            </div>
+            {announcements.length > 1 && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-xs"
+                style={{ flexShrink: 0 }}
+                onClick={() => setShowAllAnns(v => !v)}
+              >
+                {showAllAnns ? 'Hide older' : `+${announcements.length - 1} more`}
+              </button>
+            )}
           </div>
+          {showAllAnns && announcements.slice(1).map(a => (
+            <div key={a.id} style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--primary-border)', fontSize: 13 }}>
+              <strong>{a.title}:</strong> {a.body}
+            </div>
+          ))}
         </div>
       )}
 
@@ -159,6 +183,8 @@ export default function EmployeeDashboard() {
           <SlotCard
             key={slot.id}
             slot={slot}
+            userId={user.id}
+            date={today}
             isNextUp={slot.id === nextUpSlot}
             slotData={empAudit.slots[slot.id] || { status: 'pending', data: {}, missReason: '', missApproved: null }}
             onSubmit={handleSubmitSlot}
@@ -176,9 +202,30 @@ export default function EmployeeDashboard() {
 
       <FollowUps
         followups={myFollowups}
-        onAdd={(c, n, p) => { addFollowup(user.id, c, n, p); addToast('Follow-up added.', 'success') }}
-        onComplete={(id) => { completeFollowup(id); addToast('Follow-up marked as completed.', 'success') }}
-        onDelete={deleteFollowup}
+        onAdd={async (c, n, p) => {
+          try {
+            await addFollowup(user.id, c, n, p)
+            addToast('Follow-up added.', 'success')
+          } catch (err) {
+            addToast(err.message || 'Failed to add follow-up.', 'error')
+          }
+        }}
+        onComplete={async (id) => {
+          try {
+            await completeFollowup(id)
+            addToast('Follow-up marked as completed.', 'success')
+          } catch (err) {
+            addToast(err.message || 'Failed to complete follow-up.', 'error')
+          }
+        }}
+        onDelete={async (id) => {
+          try {
+            await deleteFollowup(id)
+            addToast('Follow-up removed.', 'info')
+          } catch (err) {
+            addToast(err.message || 'Failed to delete follow-up.', 'error')
+          }
+        }}
       />
 
       <Modal

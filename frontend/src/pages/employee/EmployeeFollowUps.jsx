@@ -41,9 +41,30 @@ export default function EmployeeFollowUps() {
 
       <FollowUps
         followups={mine}
-        onAdd={(c, n, p) => { addFollowup(user.id, c, n, p); addToast('Follow-up added.', 'success') }}
-        onComplete={(id) => { completeFollowup(id); addToast('Follow-up completed.', 'success') }}
-        onDelete={(id) => { deleteFollowup(id); addToast('Follow-up removed.', 'info') }}
+        onAdd={async (c, n, p) => {
+          try {
+            await addFollowup(user.id, c, n, p)
+            addToast('Follow-up added.', 'success')
+          } catch (err) {
+            addToast(err.message || 'Failed to add follow-up.', 'error')
+          }
+        }}
+        onComplete={async (id) => {
+          try {
+            await completeFollowup(id)
+            addToast('Follow-up completed.', 'success')
+          } catch (err) {
+            addToast(err.message || 'Failed to complete follow-up.', 'error')
+          }
+        }}
+        onDelete={async (id) => {
+          try {
+            await deleteFollowup(id)
+            addToast('Follow-up removed.', 'info')
+          } catch (err) {
+            addToast(err.message || 'Failed to delete follow-up.', 'error')
+          }
+        }}
       />
     </div>
   )

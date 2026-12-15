@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { User, Save, ShieldCheck } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useData } from '../../context/DataContext'
@@ -14,15 +14,29 @@ export default function ProfileView() {
   const [name, setName] = useState(user.name || '')
   const [email, setEmail] = useState(user.email || '')
   const [title, setTitle] = useState(user.title || '')
+  const [saving, setSaving] = useState(false)
 
-  function handleSave(e) {
+  useEffect(() => {
+    setName(user.name || '')
+    setEmail(user.email || '')
+    setTitle(user.title || '')
+  }, [user.id, user.name, user.email, user.title])
+
+  async function handleSave(e) {
     e.preventDefault()
     if (!name.trim() || !email.trim()) {
       addToast('Name and email are required.', 'warning')
       return
     }
-    updateProfile({ name: name.trim(), email: email.trim(), title: title.trim() })
-    addToast('Profile updated successfully.', 'success')
+    setSaving(true)
+    try {
+      await updateProfile({ name: name.trim(), email: email.trim(), title: title.trim() })
+      addToast('Profile updated successfully.', 'success')
+    } catch (err) {
+      addToast(err.message || 'Failed to update profile.', 'error')
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -66,8 +80,8 @@ export default function ProfileView() {
               <label className="field-label">Job Title</label>
               <input value={title} onChange={e => setTitle(e.target.value)} />
             </div>
-            <button type="submit" className="btn btn-primary">
-              <Save size={15} /> Save Changes
+            <button type="submit" className="btn btn-primary" disabled={saving}>
+              <Save size={15} /> {saving ? 'Saving...' : 'Save Changes'}
             </button>
           </form>
         </div>
@@ -83,7 +97,7 @@ export default function ProfileView() {
             <div><strong>User ID:</strong> <code>{user.id}</code></div>
             <div><strong>Assigned Role:</strong> <span style={{ textTransform: 'capitalize' }}>{user.role}</span></div>
             <div><strong>Team:</strong> {team?.name || 'N/A'}</div>
-            <div><strong>Auth Mode:</strong> Simulated Client-Side Session</div>
+            <div><strong>Auth Mode:</strong> JWT + Rotating Session Token</div>
           </div>
         </div>
       </div>

@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react'
 import { Clock, Send, AlertTriangle, CheckCircle, XCircle } from 'lucide-react'
 
-export default function SlotCard({ slot, slotData, onSubmit, onMiss, isNextUp = false }) {
-  const draftKey = `af_draft_${slot.id}`
+export default function SlotCard({ slot, slotData, onSubmit, onMiss, isNextUp = false, userId = '', date = '' }) {
+  const draftKey = `af_draft_${userId || 'anon'}_${date || 'today'}_${slot.id}`
   const [form, setForm] = useState(() => {
     try {
       const saved = localStorage.getItem(draftKey)
@@ -13,6 +13,7 @@ export default function SlotCard({ slot, slotData, onSubmit, onMiss, isNextUp = 
     return { totalCalls: '', answered: '', converted: '', unanswered: '', ignored: '', salesPoints: '' }
   })
   const [draftSaved, setDraftSaved] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
 
   const isPending = slotData.status === 'pending'
   const isDone = slotData.status === 'submitted'
@@ -40,11 +41,18 @@ export default function SlotCard({ slot, slotData, onSubmit, onMiss, isNextUp = 
     setForm(prev => ({ ...prev, [field]: val }))
   }
 
-  function handleSubmit() {
-    if (ansInvalid || convInvalid) return
-    localStorage.removeItem(draftKey)
-    setDraftSaved(false)
-    onSubmit(slot.id, form)
+  async function handleSubmit() {
+    if (ansInvalid || convInvalid || submitting) return
+    setSubmitting(true)
+    try {
+      const ok = await onSubmit(slot.id, form)
+      if (ok !== false) {
+        try { localStorage.removeItem(draftKey) } catch { /* ignore */ }
+        setDraftSaved(false)
+      }
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -145,8 +153,8 @@ export default function SlotCard({ slot, slotData, onSubmit, onMiss, isNextUp = 
 
       {isPending && (
         <div className="slot-foot">
-          <button className="btn btn-primary btn-sm" onClick={handleSubmit} disabled={ansInvalid || convInvalid}>
-            <Send size={14} /> Submit Audit
+          <button className="btn btn-primary btn-sm" onClick={handleSubmit} disabled={ansInvalid || convInvalid || submitting}>
+            <Send size={14} /> {submitting ? 'Submitting...' : 'Submit Audit'}
           </button>
           <button className="btn btn-outline btn-sm" onClick={() => onMiss(slot.id)}>
             <AlertTriangle size={14} /> Mark Missed

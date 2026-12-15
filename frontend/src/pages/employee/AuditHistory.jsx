@@ -16,12 +16,13 @@ export default function AuditHistory() {
   Object.values(store.audits)
     .filter(rec => rec.userId === user.id)
     .forEach(rec => {
-      store.config.slots.forEach(slot => {
+      store.config.slots.forEach((slot, slotIdx) => {
         const sd = rec.slots[slot.id]
         if (!sd) return
         rows.push({
           date: rec.date,
           slotId: slot.id,
+          slotOrder: slotIdx,
           slotLabel: slot.label,
           status: sd.status,
           calls: sd.data?.totalCalls || 0,
@@ -38,7 +39,10 @@ export default function AuditHistory() {
   const filtered = rows
     .filter(r => statusFilter === 'all' || r.status === statusFilter)
     .filter(r => !search.trim() || r.date.includes(search.trim()) || r.slotLabel.toLowerCase().includes(search.toLowerCase()))
-    .sort((a, b) => sortOrder === 'desc' ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date))
+    .sort((a, b) => {
+      const cmp = sortOrder === 'desc' ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date)
+      return cmp !== 0 ? cmp : (sortOrder === 'desc' ? b.slotOrder - a.slotOrder : a.slotOrder - b.slotOrder)
+    })
 
   return (
     <div className="page">
@@ -96,6 +100,12 @@ export default function AuditHistory() {
                   <span className={`status-badge ${r.status}`}>
                     {r.status === 'submitted' ? 'Submitted' : r.status === 'missed' ? 'Missed' : 'Pending'}
                   </span>
+                  {r.status === 'missed' && (
+                    <div style={{ fontSize: 11, marginTop: 3, color: r.missApproved === true ? 'var(--green)' : r.missApproved === false ? 'var(--red)' : 'var(--amber)' }}>
+                      {r.missApproved === true ? 'Approved' : r.missApproved === false ? 'Rejected' : 'Awaiting Approval'}
+                      {r.missReason ? ` · ${r.missReason}` : ''}
+                    </div>
+                  )}
                 </td>
                 <td>{r.calls}</td>
                 <td>{r.answered}</td>

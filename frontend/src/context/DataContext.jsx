@@ -334,7 +334,7 @@ export function DataProvider({ children }) {
     void syncFromApi()
   }, [syncFromApi])
 
-  const submitCorrection = useCallback(async (userId, date, slotId, reason, proposedCalls) => {
+  const submitCorrection = useCallback(async (userId, date, slotId, reason, proposedCalls, overrides = {}) => {
     const slot = store.audits?.[`${userId}_${date}`]?.slots?.[slotId]
     if (!slot?.submissionId) {
       throw new Error('No submitted audit found for that date and slot.')
@@ -348,11 +348,11 @@ export function DataProvider({ children }) {
         reason,
         proposedMetrics: {
           totalCalls,
-          answered: Number(existing.answered || 0),
-          converted: Number(existing.converted || 0),
-          unanswered: Number(existing.unanswered || 0),
-          ignored: Number(existing.ignored || 0),
-          salesPoints: Number(existing.salesPoints || 0),
+          answered: Number(overrides.answered ?? existing.answered ?? 0),
+          converted: Number(overrides.converted ?? existing.converted ?? 0),
+          unanswered: Number(overrides.unanswered ?? existing.unanswered ?? 0),
+          ignored: Number(overrides.ignored ?? existing.ignored ?? 0),
+          salesPoints: Number(overrides.salesPoints ?? existing.salesPoints ?? 0),
         },
       }),
     })
