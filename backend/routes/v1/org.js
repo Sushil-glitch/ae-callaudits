@@ -194,13 +194,16 @@ departmentsRouter.post('/', requireAuth, requireRole('SUPER_ADMIN'), validate(z.
 })
 
 // --- SETTINGS & SLOTS ---
-settingsRouter.get('/', requireAuth, async (_req, res) => {
+settingsRouter.get('/', requireAuth, async (req, res) => {
   const [settings, slots, kpi] = await Promise.all([
     prisma.organizationSettings.findUnique({ where: { id: 1 } }),
     prisma.auditSlot.findMany({ where: { isActive: true }, orderBy: { sortOrder: 'asc' } }),
     prisma.kpiConfiguration.findFirst({ where: { isActive: true } }),
   ])
-  res.json({ settings, slots, kpi })
+  const extra = req.user.role === 'SUPER_ADMIN'
+    ? { smtp: { configured: Boolean(process.env.SMTP_USER && process.env.SMTP_PASS), user: process.env.SMTP_USER || null } }
+    : {}
+  res.json({ settings, slots, kpi, ...extra })
 })
 
 settingsRouter.put('/', requireAuth, requireRole('SUPER_ADMIN'), async (req, res) => {

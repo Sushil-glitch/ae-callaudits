@@ -16,13 +16,14 @@ export default function AdminEscalations() {
     const isDecline = action === 'decline'
     const note = (notes[escId] || '').trim() || (isDecline ? 'Declined by Super Admin.' : 'Reviewed and accepted. Escalation notice sent to employee.')
     try {
-      await resolveEscalation(escId, note, user.name, action)
-      addToast(
-        isDecline
-          ? 'Escalation declined. Manager notified in-app (no email sent to employee).'
-          : 'Escalation accepted and email sent to employee via manager.',
-        isDecline ? 'info' : 'success'
-      )
+      const res = await resolveEscalation(escId, note, user.name, action)
+      if (isDecline) {
+        addToast('Escalation declined. Manager notified in-app (no email sent to employee).', 'info')
+      } else if (res?.mailResult?.mode === 'smtp' && res?.mailResult?.sent) {
+        addToast('Escalation accepted and email sent to employee via manager.', 'success')
+      } else {
+        addToast(`Escalation accepted, but SMTP email failed (${res?.mailResult?.smtpError || res?.mailResult?.reason || 'fallback'}). Check Render SMTP env vars.`, 'warning')
+      }
     } catch (err) {
       addToast(err.message || 'Failed to update escalation.', 'error')
     }

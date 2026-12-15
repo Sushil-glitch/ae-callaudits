@@ -13,6 +13,8 @@ function getSmtpTransporter() {
     host: process.env.SMTP_HOST,
     port,
     secure: port === 465,
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
     auth: {
       user: process.env.SMTP_USER,
       pass: process.env.SMTP_PASS,
@@ -40,11 +42,13 @@ async function sendMail({ to, cc, subject, text, html, fromName, replyTo }) {
     : (process.env.SMTP_FROM || `AuditFlow <${smtpAddr}>`)
   const primary = getSmtpTransporter()
 
+  let smtpError = null
   if (primary) {
     try {
       const info = await primary.sendMail({ from, to, ...(cc ? { cc } : {}), subject, text, html, ...(replyTo ? { replyTo } : {}) })
       return { sent: true, mode: 'smtp', messageId: info.messageId }
     } catch (err) {
+      smtpError = err.message
       console.warn('[Mailer] Primary SMTP failed, using fallback:', err.message)
     }
   }
@@ -54,7 +58,7 @@ async function sendMail({ to, cc, subject, text, html, fromName, replyTo }) {
     const info = await fallback.sendMail({ from, to, ...(cc ? { cc } : {}), subject, text, html, ...(replyTo ? { replyTo } : {}) })
     const previewUrl = nodemailer.getTestMessageUrl(info)
     console.log(`[Mailer Fallback] To: ${to} | Subject: ${subject} | Preview: ${previewUrl}`)
-    return { sent: true, mode: 'ethereal_fallback', messageId: info.messageId, previewUrl }
+    return { sent: true, mode: 'ethereal_fallback', messageId: info.messageId, previewUrl, smtpError }
   } catch (err) {
     console.error('[Mailer] Fallback failed:', err.message)
     return { sent: false, reason: err.message }
