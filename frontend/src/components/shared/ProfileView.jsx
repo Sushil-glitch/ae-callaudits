@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { User, Save, ShieldCheck, KeyRound } from 'lucide-react'
+import { User, Save, ShieldCheck, KeyRound, Eye, EyeOff } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useData } from '../../context/DataContext'
 import { useToast } from '../../context/ToastContext'
@@ -10,7 +10,14 @@ export default function ProfileView() {
   const { getStore } = useData()
   const { addToast } = useToast()
   const store = getStore()
-  const team = store.teams.find(t => t.id === user.teamId)
+  const userTeamIds = user.teamIds || (user.teamId ? [user.teamId] : [])
+  const userTeams = store.teams.filter(t => userTeamIds.includes(t.id) || t.members?.some(m => m.userId === user.id))
+  const teamLabel = userTeams.length > 0
+    ? userTeams.map(t => t.name).join(', ')
+    : user.role === 'admin'
+      ? 'All Teams (Organization)'
+      : 'Unassigned'
+  const roleLabel = user.role === 'admin' ? 'Super Admin' : user.role === 'manager' ? 'Manager' : 'Employee'
 
   const [name, setName] = useState(user.name || '')
   const [email, setEmail] = useState(user.email || '')
@@ -19,6 +26,7 @@ export default function ProfileView() {
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
+  const [showPasswords, setShowPasswords] = useState(false)
   const [changingPwd, setChangingPwd] = useState(false)
 
   useEffect(() => {
@@ -88,8 +96,8 @@ export default function ProfileView() {
         <div className="card">
           <div className="card-header">
             <div className="card-title">Account Information</div>
-            <span className="badge badge-primary" style={{ textTransform: 'capitalize' }}>
-              <ShieldCheck size={13} /> {user.role === 'admin' ? 'Super Admin' : user.role}
+            <span className="badge badge-primary">
+              <ShieldCheck size={13} /> {roleLabel}
             </span>
           </div>
 
@@ -99,7 +107,7 @@ export default function ProfileView() {
             </div>
             <div>
               <div style={{ fontWeight: 800, fontSize: 17 }}>{user.name}</div>
-              <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>@{user.username} &middot; {team?.name || 'Organization'}</div>
+              <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>@{user.username} &middot; {teamLabel}</div>
             </div>
           </div>
 
@@ -124,38 +132,54 @@ export default function ProfileView() {
 
         <div className="card">
           <div className="card-header">
-            <div className="card-title">Session &amp; Security Info</div>
+            <div className="card-title">Workspace &amp; Security</div>
+            <span className="badge badge-done">Active</span>
           </div>
-          <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', marginBottom: 14 }}>
-            Your session is persisted in <code>localStorage</code> without storing passwords or secrets. Role assignments are strictly enforced via RBAC and can only be modified by a Super Admin.
-          </p>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13, marginBottom: 22 }}>
-            <div><strong>User ID:</strong> <code>{user.id}</code></div>
-            <div><strong>Assigned Role:</strong> <span style={{ textTransform: 'capitalize' }}>{user.role}</span></div>
-            <div><strong>Team:</strong> {team?.name || 'N/A'}</div>
-            <div><strong>Auth Mode:</strong> JWT + Rotating Session Token</div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12, marginBottom: 22, padding: 14, borderRadius: 10, background: 'var(--surface-subtle)', border: '1px solid var(--border-light)' }}>
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Username</div>
+              <div style={{ fontSize: 13.5, fontWeight: 700, marginTop: 2 }}>@{user.username}</div>
+            </div>
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Role</div>
+              <div style={{ fontSize: 13.5, fontWeight: 700, marginTop: 2 }}>{roleLabel}</div>
+            </div>
+            <div style={{ gridColumn: '1 / -1' }}>
+              <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Assigned Team{userTeams.length > 1 ? 's' : ''}</div>
+              <div style={{ fontSize: 13.5, fontWeight: 700, marginTop: 2 }}>{teamLabel}</div>
+            </div>
           </div>
 
           <div style={{ borderTop: '1px solid var(--border-light)', paddingTop: 18 }}>
-            <div style={{ fontWeight: 700, fontSize: 14, display: 'flex', alignItems: 'center', gap: 6, marginBottom: 12 }}>
-              <KeyRound size={15} /> Change Password
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <div style={{ fontWeight: 700, fontSize: 14, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <KeyRound size={15} /> Change Password
+              </div>
+              <button
+                type="button"
+                className="btn btn-ghost btn-xs"
+                onClick={() => setShowPasswords(v => !v)}
+              >
+                {showPasswords ? <><EyeOff size={13} /> Hide</> : <><Eye size={13} /> Show</>}
+              </button>
             </div>
             <form onSubmit={handleChangePassword}>
               <div className="field-group">
                 <label className="field-label">Current Password</label>
-                <input type="password" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} placeholder="Enter current password" />
+                <input type={showPasswords ? 'text' : 'password'} value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} placeholder="Enter current password" />
               </div>
               <div className="form-grid-2">
                 <div className="field-group">
                   <label className="field-label">New Password</label>
-                  <input type="password" minLength={6} value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="Min 6 characters" />
+                  <input type={showPasswords ? 'text' : 'password'} minLength={6} value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="Min 6 characters" />
                 </div>
                 <div className="field-group">
                   <label className="field-label">Confirm Password</label>
-                  <input type="password" minLength={6} value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="Re-enter new password" />
+                  <input type={showPasswords ? 'text' : 'password'} minLength={6} value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="Re-enter new password" />
                 </div>
               </div>
-              <button type="submit" className="btn btn-outline btn-sm" disabled={changingPwd}>
+              <button type="submit" className="btn btn-primary btn-sm" disabled={changingPwd}>
                 <KeyRound size={14} /> {changingPwd ? 'Updating...' : 'Update Password'}
               </button>
             </form>

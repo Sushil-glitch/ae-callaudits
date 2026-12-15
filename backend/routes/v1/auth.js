@@ -334,10 +334,22 @@ router.patch('/profile', requireAuth, validate(z.object({
         ...(nextEmail ? { email: nextEmail } : {}),
         ...(req.body.title !== undefined ? { title: req.body.title.trim() } : {}),
       },
-      include: { role: true },
+      include: {
+        role: true,
+        teamMemberships: { where: { team: { deletedAt: null } }, select: { teamId: true } },
+      },
     })
     res.json({
-      user: { id: updated.id, username: updated.username, name: updated.name, email: updated.email, role: updated.role.name, title: updated.title, avatarColor: updated.avatarColor },
+      user: {
+        id: updated.id,
+        username: updated.username,
+        name: updated.name,
+        email: updated.email,
+        role: updated.role.name,
+        title: updated.title,
+        avatarColor: updated.avatarColor,
+        teamIds: updated.teamMemberships.map(m => m.teamId),
+      },
     })
   } catch {
     res.status(500).json({ error: 'Failed to update profile' })
