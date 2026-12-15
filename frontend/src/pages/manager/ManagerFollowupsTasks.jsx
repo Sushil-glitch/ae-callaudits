@@ -29,9 +29,13 @@ export default function ManagerFollowupsTasks() {
       addToast('Please select an employee and enter a task title.', 'warning')
       return
     }
-    await assignTask(selectedAssignee, user.id, title.trim(), priority, dueDate)
-    setTitle('')
-    addToast('Task assigned to employee.', 'success')
+    try {
+      await assignTask(selectedAssignee, user.id, title.trim(), priority, dueDate)
+      setTitle('')
+      addToast('Task assigned to employee.', 'success')
+    } catch (err) {
+      addToast(err.message || 'Failed to assign task.', 'error')
+    }
   }
 
   const filteredTasks = store.tasks.filter(t => {

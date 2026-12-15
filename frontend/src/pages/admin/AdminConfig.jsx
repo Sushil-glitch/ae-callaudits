@@ -28,34 +28,46 @@ export default function AdminConfig() {
   async function handleAddHoliday(e) {
     e.preventDefault()
     if (!holDate || !holName.trim()) return
-    const res = await apiFetch('/holidays', { method: 'POST', body: JSON.stringify({ date: holDate, name: holName.trim() }) })
-    setHolidays(prev => [...prev.filter(h => h.date !== res.holiday.date), res.holiday].sort((a, b) => a.date.localeCompare(b.date)))
-    setHolDate('')
-    setHolName('')
-    addToast('Holiday added (exempts missed-slot detection).', 'success')
+    try {
+      const res = await apiFetch('/holidays', { method: 'POST', body: JSON.stringify({ date: holDate, name: holName.trim() }) })
+      setHolidays(prev => [...prev.filter(h => h.date !== res.holiday.date), res.holiday].sort((a, b) => a.date.localeCompare(b.date)))
+      setHolDate('')
+      setHolName('')
+      addToast('Holiday added (exempts missed-slot detection).', 'success')
+    } catch (err) {
+      addToast(err.message || 'Failed to add holiday.', 'error')
+    }
   }
 
   async function handleDeleteHoliday(id) {
-    await apiFetch(`/holidays/${id}`, { method: 'DELETE' })
-    setHolidays(prev => prev.filter(h => h.id !== id))
-    addToast('Holiday removed.', 'info')
+    try {
+      await apiFetch(`/holidays/${id}`, { method: 'DELETE' })
+      setHolidays(prev => prev.filter(h => h.id !== id))
+      addToast('Holiday removed.', 'info')
+    } catch (err) {
+      addToast(err.message || 'Failed to remove holiday.', 'error')
+    }
   }
 
   function handleSlotChange(idx, field, val) {
     setSlots(prev => prev.map((s, i) => i === idx ? { ...s, [field]: val } : s))
   }
 
-  function handleSave(e) {
+  async function handleSave(e) {
     e.preventDefault()
-    updateConfig({
-      companyName: companyName.trim() || 'AuditFlow Corp',
-      dailyCallTarget: Number(dailyCallTarget) || 160,
-      minPickRate: Number(minPickRate) || 65,
-      minConversionRate: Number(minConversionRate) || 25,
-      graceMinutes: Number(graceMinutes) || 15,
-      slots,
-    }, user.name)
-    addToast('KPI & timing configuration saved across all dashboards.', 'success')
+    try {
+      await updateConfig({
+        companyName: companyName.trim() || 'AuditFlow Corp',
+        dailyCallTarget: Number(dailyCallTarget) || 160,
+        minPickRate: Number(minPickRate) || 65,
+        minConversionRate: Number(minConversionRate) || 25,
+        graceMinutes: Number(graceMinutes) || 15,
+        slots,
+      }, user.name)
+      addToast('KPI & timing configuration saved across all dashboards.', 'success')
+    } catch (err) {
+      addToast(err.message || 'Failed to save configuration.', 'error')
+    }
   }
 
   return (

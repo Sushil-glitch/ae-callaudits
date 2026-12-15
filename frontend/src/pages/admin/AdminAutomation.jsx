@@ -97,13 +97,17 @@ export default function AdminAutomation() {
               role="switch"
               aria-checked={a.enabled}
               aria-label={`Toggle ${a.name}`}
-              onClick={() => {
-                if (a.id.startsWith('custom_')) {
-                  setCustomRules(prev => prev.map(r => r.id === a.id ? { ...r, enabled: !r.enabled } : r))
-                } else {
-                  toggleAutomation(a.id, user.name)
+              onClick={async () => {
+                try {
+                  if (a.id.startsWith('custom_')) {
+                    setCustomRules(prev => prev.map(r => r.id === a.id ? { ...r, enabled: !r.enabled } : r))
+                  } else {
+                    await toggleAutomation(a.id, user.name)
+                  }
+                  addToast(`${a.name} ${a.enabled ? 'paused' : 'enabled'}.`, 'info')
+                } catch (err) {
+                  addToast(err.message || 'Failed to update automation rule.', 'error')
                 }
-                addToast(`${a.name} ${a.enabled ? 'paused' : 'enabled'}.`, 'info')
               }}
               style={{
                 width: 48,
@@ -135,7 +139,14 @@ export default function AdminAutomation() {
             <button className="btn btn-outline btn-xs" onClick={handleFetchWorkbook} disabled={wbLoading}>
               <RefreshCw size={12} /> {wbLoading ? 'Fetching...' : 'Live WorkBook Sync'}
             </button>
-            <button className="btn btn-outline btn-xs" onClick={async () => { const r = await resyncWorkbook(); addToast(`Workbook resync processed ${r?.processed || 0} record(s).`, 'success') }}>
+            <button className="btn btn-outline btn-xs" onClick={async () => {
+              try {
+                const r = await resyncWorkbook()
+                addToast(`Workbook resync processed ${r?.processed || 0} record(s).`, 'success')
+              } catch (err) {
+                addToast(err.message || 'Workbook resync failed.', 'error')
+              }
+            }}>
               Resync Outbox
             </button>
           </div>

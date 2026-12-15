@@ -32,12 +32,14 @@ export default function AdminUsersTeams() {
     setSelectedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])
   }
 
-  function handleBulkStatus(status) {
-    selectedIds.forEach(id => {
-      if (id !== user.id) updateUser(id, { status }, user.name)
-    })
-    addToast(`Updated ${selectedIds.length} user(s) to ${status}.`, 'success')
-    setSelectedIds([])
+  async function handleBulkStatus(status) {
+    try {
+      await Promise.all(selectedIds.filter(id => id !== user.id).map(id => updateUser(id, { status }, user.name)))
+      addToast(`Updated ${selectedIds.length} user(s) to ${status}.`, 'success')
+      setSelectedIds([])
+    } catch (err) {
+      addToast(err.message || 'Failed to update selected users.', 'error')
+    }
   }
 
   async function handleCreateUser(e) {
@@ -61,10 +63,14 @@ export default function AdminUsersTeams() {
       addToast('Enter a valid email address for the invitation.', 'warning')
       return
     }
-    const inv = await createInvite(inviteEmail, inviteRole, inviteTeam, user.name)
-    setInviteEmail('')
-    setInviteOpen(false)
-    addToast(`Invitation code generated: ${inv.code}`, 'success')
+    try {
+      const inv = await createInvite(inviteEmail, inviteRole, inviteTeam, user.name)
+      setInviteEmail('')
+      setInviteOpen(false)
+      addToast(`Invitation code generated: ${inv.code}`, 'success')
+    } catch (err) {
+      addToast(err.message || 'Failed to generate invitation.', 'error')
+    }
   }
 
   async function handleCreateTeam(e) {
@@ -73,10 +79,14 @@ export default function AdminUsersTeams() {
       addToast('Enter a team name.', 'warning')
       return
     }
-    const mgr = store.users.find(u => u.role === 'MANAGER' || u.role === 'manager')
-    await createTeam(teamName, mgr?.id || user.id, teamTarget, 25, user.name)
-    setTeamName('')
-    addToast('Team created.', 'success')
+    try {
+      const mgr = store.users.find(u => u.role === 'MANAGER' || u.role === 'manager')
+      await createTeam(teamName, mgr?.id || user.id, teamTarget, 25, user.name)
+      setTeamName('')
+      addToast('Team created.', 'success')
+    } catch (err) {
+      addToast(err.message || 'Failed to create team.', 'error')
+    }
   }
 
   return (
@@ -162,7 +172,14 @@ export default function AdminUsersTeams() {
                         style={{ width: 'auto', padding: '4px 8px', fontSize: 12.5, minHeight: 32 }}
                         value={u.role === 'SUPER_ADMIN' ? 'admin' : u.role === 'MANAGER' ? 'manager' : 'employee'}
                         disabled={u.id === user.id}
-                        onChange={e => { updateUser(u.id, { role: e.target.value }, user.name); addToast(`Updated ${u.name}'s role.`, 'success') }}
+                        onChange={async e => {
+                          try {
+                            await updateUser(u.id, { role: e.target.value }, user.name)
+                            addToast(`Updated ${u.name}'s role.`, 'success')
+                          } catch (err) {
+                            addToast(err.message || 'Failed to update role.', 'error')
+                          }
+                        }}
                       >
                         <option value="employee">employee</option>
                         <option value="manager">manager</option>
@@ -173,7 +190,15 @@ export default function AdminUsersTeams() {
                       <select
                         style={{ width: 'auto', padding: '4px 8px', fontSize: 12.5, minHeight: 32 }}
                         value={u.teams?.[0]?.id || u.teamId || ''}
-                        onChange={e => { if (e.target.value) { updateUser(u.id, { teamId: e.target.value }, user.name); addToast(`Updated ${u.name}'s team.`, 'success') } }}
+                        onChange={async e => {
+                          if (!e.target.value) return
+                          try {
+                            await updateUser(u.id, { teamId: e.target.value }, user.name)
+                            addToast(`Updated ${u.name}'s team.`, 'success')
+                          } catch (err) {
+                            addToast(err.message || 'Failed to update team.', 'error')
+                          }
+                        }}
                       >
                         <option value="">Unassigned</option>
                         {store.teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
