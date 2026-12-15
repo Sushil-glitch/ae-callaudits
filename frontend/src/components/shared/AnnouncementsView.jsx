@@ -3,6 +3,7 @@ import { Megaphone, Send } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useData } from '../../context/DataContext'
 import { useToast } from '../../context/ToastContext'
+import FilterSelect from '../FilterSelect'
 
 export default function AnnouncementsView({ canPost = false }) {
   const { user } = useAuth()
@@ -14,16 +15,20 @@ export default function AnnouncementsView({ canPost = false }) {
 
   const store = getStore()
 
-  function handlePost(e) {
+  async function handlePost(e) {
     e.preventDefault()
-    if (!title.trim() || !body.trim()) {
+    if (title.trim().length < 2 || body.trim().length < 2) {
       addToast('Please enter both an announcement title and message.', 'warning')
       return
     }
-    postAnnouncement(user.id, title.trim(), body.trim(), audience)
-    setTitle('')
-    setBody('')
-    addToast('Announcement published and notifications sent.', 'success')
+    try {
+      await postAnnouncement(user.id, title.trim(), body.trim(), audience)
+      setTitle('')
+      setBody('')
+      addToast('Announcement published and notifications sent.', 'success')
+    } catch (err) {
+      addToast(err.message || 'Failed to publish announcement.', 'error')
+    }
   }
 
   return (
@@ -48,11 +53,16 @@ export default function AnnouncementsView({ canPost = false }) {
               </div>
               <div className="field-group">
                 <label className="field-label">Audience</label>
-                <select value={audience} onChange={e => setAudience(e.target.value)}>
-                  <option value="all">All Users</option>
-                  <option value="employee">Employees Only</option>
-                  <option value="manager">Managers Only</option>
-                </select>
+                <FilterSelect
+                  ariaLabel="Announcement audience"
+                  value={audience}
+                  onChange={setAudience}
+                  options={[
+                    { value: 'all', label: 'All Users' },
+                    { value: 'employee', label: 'Employees Only' },
+                    { value: 'manager', label: 'Managers Only' },
+                  ]}
+                />
               </div>
             </div>
             <div className="field-group">
@@ -71,6 +81,10 @@ export default function AnnouncementsView({ canPost = false }) {
           <div className="empty-state">No announcements posted yet.</div>
         ) : store.announcements.map(a => {
           const author = store.users.find(u => u.id === a.authorId)
+          const authorName = a.author?.name || author?.name || 'Admin'
+          const postedAt = a.createdAt
+            ? new Date(a.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+            : ''
           return (
             <div key={a.id} className="card">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, flexWrap: 'wrap', gap: 8 }}>
@@ -79,7 +93,7 @@ export default function AnnouncementsView({ canPost = false }) {
               </div>
               <p style={{ fontSize: 14, color: 'var(--text-secondary)', marginBottom: 10 }}>{a.body}</p>
               <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                Posted by {author?.name || 'Admin'} &middot; {a.createdAt}
+                Posted by {authorName}{postedAt ? ` · ${postedAt}` : ''}
               </div>
             </div>
           )

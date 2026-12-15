@@ -358,9 +358,18 @@ notificationsRouter.post('/trigger', requireAuth, requireRole('MANAGER', 'SUPER_
 })
 
 // --- ANNOUNCEMENTS ---
-announcementsRouter.get('/', requireAuth, async (_req, res) => {
+announcementsRouter.get('/', requireAuth, async (req, res) => {
+  const where = { deletedAt: null }
+  if (req.user.role === 'EMPLOYEE') {
+    where.audience = { in: ['all', 'EMPLOYEE'] }
+  } else if (req.user.role === 'MANAGER') {
+    where.OR = [
+      { authorId: req.user.id },
+      { audience: { in: ['all', 'MANAGER'] } },
+    ]
+  }
   const announcements = await prisma.announcement.findMany({
-    where: { deletedAt: null },
+    where,
     include: { author: { select: { id: true, name: true } } },
     orderBy: { createdAt: 'desc' },
   })
@@ -372,12 +381,53 @@ announcementsRouter.post('/', requireAuth, requireRole('MANAGER', 'SUPER_ADMIN')
   body: z.string().min(2).max(2000),
   audience: z.enum(['all', 'EMPLOYEE', 'MANAGER']).default('all'),
 })), async (req, res) => {
-  const announcement = await prisma.$transaction(async (tx) => {
-    const a = await tx.announcement.create({ data: { ...req.body, authorId: req.user.id } })
-    await recordActivity(tx, req.user, `Published announcement: ${a.title}`)
-    return a
+  const { announcement, recipientIds } = await prisma.$transaction(async (tx) => {
+    const a = await tx.announcement.create({
+      data: { ...req.body, authorId: req.user.id },
+      include: { author: { select: { id: true, name: true } } },
+    })
+
+    const userWhere = {
+      deletedAt: null,
+      isActive: true,
+      id: { not: req.user.id },
+      NOT: { email: { endsWith: '@workbook.test' } },
+    }
+    if (req.body.audience === 'EMPLOYEE') userWhere.role = { name: 'EMPLOYEE' }
+    else if (req.body.audience === 'MANAGER') userWhere.role = { name: 'MANAGER' }
+
+    if (req.user.role === 'MANAGER') {
+      const teamIds = req.user.managedTeamIds?.length ? req.user.managedTeamIds : ['00000000-0000-0000-0000-000000000000']
+      userWhere.teamMemberships = { some: { teamId: { in: teamIds } } }
+    }
+
+    const targets = await tx.user.findMany({ where: userWhere, select: { id: true } })
+    if (targets.length > 0) {
+      await tx.notification.createMany({
+        data: targets.map(t => ({
+          userId: t.id,
+          title: `Announcement: ${a.title}`,
+          message: `${req.user.name}: ${a.body.slice(0, 240)}`,
+          type: 'info',
+        })),
+      })
+    }
+
+    await recordActivity(tx, req.user, `Published announcement: ${a.title} (${targets.length} notified)`)
+    return { announcement: a, recipientIds: targets.map(t => t.id) }
   })
-  res.status(201).json({ announcement })
+
+  const io = req.app.get('io')
+  if (io) {
+    recipientIds.forEach(uid => {
+      io.to(`user:${uid}`).emit('notification:new', {
+        title: `Announcement: ${announcement.title}`,
+        message: `${req.user.name}: ${announcement.body.slice(0, 240)}`,
+        type: 'info',
+      })
+    })
+  }
+  res.status(201).json({ announcement, notifiedCount: recipientIds.length })
 })
 
 module.exports = { followupsRouter, tasksRouter, escalationsRouter, notificationsRouter, announcementsRouter }
