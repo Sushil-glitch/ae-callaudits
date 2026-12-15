@@ -82,7 +82,8 @@ export default function EmployeeTasks() {
   const myTasks = store.tasks
     .filter(t => t.assigneeId === user.id)
     .filter(t => filter === 'All' || t.status === filter)
-  const wbTasks = store.myWorkbook?.tasks || []
+  const importedExtIds = new Set(store.tasks.map(t => t.externalRecordId).filter(Boolean))
+  const wbTasks = (store.myWorkbook?.tasks || []).filter(wt => !wt?.id || !importedExtIds.has(`wb_task_${wt.id}`))
 
   async function handleStatus(taskId, nextStatus) {
     try {

@@ -185,6 +185,8 @@ export function DataProvider({ children }) {
       'audit:submitted',
       'approval:reviewed',
       'task:assigned',
+      'task:updated',
+      'followup:updated',
       'escalation:updated',
       'workbook:synced',
       'announcement:new',

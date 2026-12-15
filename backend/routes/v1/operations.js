@@ -55,6 +55,7 @@ followupsRouter.post('/', requireAuth, validate(z.object({
     await recordActivity(tx, req.user, `Added follow-up for ${f.contact}`)
     return f
   })
+  req.app.get('io')?.emit('followup:updated', { userId: req.user.id, id: followup.id })
   res.status(201).json({ followup })
 })
 
@@ -68,6 +69,7 @@ followupsRouter.patch('/:id', requireAuth, async (req, res) => {
     await enqueueSyncEvent(tx, 'Followup', f.id, 'FOLLOWUP_UPDATED', f)
     return f
   })
+  req.app.get('io')?.emit('followup:updated', { userId: existing.userId, id: updated.id })
   res.json({ followup: updated })
 })
 
@@ -77,6 +79,7 @@ followupsRouter.delete('/:id', requireAuth, async (req, res) => {
   if (req.user.role === 'EMPLOYEE' && existing.userId !== req.user.id) return res.status(403).json({ error: 'Forbidden' })
 
   await prisma.followup.update({ where: { id: existing.id }, data: { deletedAt: new Date() } })
+  req.app.get('io')?.emit('followup:updated', { userId: existing.userId, deletedId: existing.id })
   res.json({ success: true })
 })
 
@@ -154,9 +157,26 @@ tasksRouter.patch('/:id/status', requireAuth, validate(z.object({
       data: { taskId: t.id, userId: req.user.id, status: req.body.status, comment: req.body.comment || null },
     })
     await enqueueSyncEvent(tx, 'Task', t.id, 'TASK_STATUS_UPDATED', t)
-    return t
+    await recordActivity(tx, req.user, `Updated task "${t.title}" to ${req.body.status}`)
+    let mgrNotif = null
+    if (req.user.role === 'EMPLOYEE' && t.assignerId && t.assignerId !== req.user.id) {
+      mgrNotif = await tx.notification.create({
+        data: {
+          userId: t.assignerId,
+          title: 'Task Status Updated',
+          message: `${req.user.name} marked "${t.title}" as ${req.body.status}`,
+          type: req.body.status === 'Completed' ? 'success' : 'info',
+        },
+      })
+    }
+    return { t, mgrNotif }
   })
-  res.json({ task: updated })
+  const io = req.app.get('io')
+  io?.emit('task:updated', updated.t)
+  if (updated.mgrNotif) {
+    io?.to(`user:${updated.t.assignerId}`).emit('notification:new', updated.mgrNotif)
+  }
+  res.json({ task: updated.t })
 })
 
 tasksRouter.delete('/:id', requireAuth, requireRole('MANAGER', 'SUPER_ADMIN'), async (req, res) => {

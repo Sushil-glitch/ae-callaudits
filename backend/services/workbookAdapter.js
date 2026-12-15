@@ -316,6 +316,71 @@ async function syncWorkbookDirectoryToOrg(wbUsers = [], wbTeams = []) {
   return { usersCreated: newUsersData.length, teamsCreated, membershipsAdded }
 }
 
+async function syncWorkbookTasksToOrg(realTasks = []) {
+  if (!Array.isArray(realTasks) || realTasks.length === 0) return { tasksImported: 0 }
+
+  const [users, fallbackAssigner, existingExtTasks] = await Promise.all([
+    prisma.user.findMany({ where: { isActive: true, deletedAt: null }, select: { id: true, email: true, name: true } }),
+    prisma.user.findFirst({
+      where: { isActive: true, deletedAt: null, role: { name: { in: ['MANAGER', 'SUPER_ADMIN'] } } },
+      select: { id: true },
+      orderBy: { createdAt: 'asc' },
+    }),
+    prisma.task.findMany({
+      where: { externalRecordId: { not: null } },
+      select: { externalRecordId: true },
+    }),
+  ])
+  if (!fallbackAssigner) return { tasksImported: 0 }
+
+  const userByEmail = new Map()
+  const userByName = new Map()
+  users.forEach(u => {
+    if (u.email) userByEmail.set(u.email.trim().toLowerCase(), u)
+    if (u.name) userByName.set(u.name.trim().toLowerCase(), u)
+  })
+  const existingIds = new Set(existingExtTasks.map(t => t.externalRecordId))
+  const todayIst = getIstDateString()
+
+  const toCreate = []
+  for (const wt of realTasks) {
+    if (!wt?.id) continue
+    const extId = `wb_task_${wt.id}`
+    if (existingIds.has(extId)) continue
+
+    const target = wt.assignedTo || wt.assignee || wt.user || {}
+    const emailKey = (target.email || wt.assigneeEmail || '').trim().toLowerCase()
+    const nameKey = (target.name || wt.assigneeName || '').trim().toLowerCase()
+    const assignee = (emailKey && userByEmail.get(emailKey)) || (nameKey && userByName.get(nameKey))
+    if (!assignee) continue
+
+    const rawPri = String(wt.priority || 'Medium').toLowerCase()
+    const priority = rawPri.includes('high') ? 'High' : rawPri.includes('low') ? 'Low' : 'Medium'
+    const rawStatus = String(wt.status || 'Pending').toUpperCase()
+    const status = rawStatus === 'COMPLETED' || rawStatus === 'DONE'
+      ? 'Completed'
+      : rawStatus === 'IN_PROGRESS' || rawStatus === 'IN PROGRESS'
+        ? 'In Progress'
+        : 'Pending'
+
+    toCreate.push({
+      assigneeId: assignee.id,
+      assignerId: fallbackAssigner.id,
+      title: String(wt.title || wt.name || 'WorkBook Task').slice(0, 200),
+      description: wt.description ? String(wt.description).slice(0, 1000) : null,
+      priority,
+      dueDate: wt.dueDate ? String(wt.dueDate).slice(0, 10) : todayIst,
+      status,
+      externalRecordId: extId,
+    })
+    existingIds.add(extId)
+  }
+
+  if (toCreate.length === 0) return { tasksImported: 0 }
+  const created = await prisma.task.createMany({ data: toCreate, skipDuplicates: true })
+  return { tasksImported: created.count || 0 }
+}
+
 async function syncAllFromWorkbook(dateInput = null, syncedBy = 'System', io = null) {
   const date = dateInput || getIstDateString()
   const conn = await ensureWorkbookConnectionSynced()
@@ -396,6 +461,7 @@ async function syncAllFromWorkbook(dateInput = null, syncedBy = 'System', io = n
   }
 
   const orgSync = await syncWorkbookDirectoryToOrg(realUsers, realTeams)
+  const taskSync = await syncWorkbookTasksToOrg(realTasks)
 
   const counts = {
     provider: 'external',
@@ -412,6 +478,7 @@ async function syncAllFromWorkbook(dateInput = null, syncedBy = 'System', io = n
     salepointConverted: salepoint.totals?.convertedCount ?? 0,
     salepointActiveUsers: spRows.filter(r => (r.totalAttempted || 0) > 0 || (r.cumulative?.totalSinceMorning || 0) > 0).length,
     ...orgSync,
+    ...taskSync,
   }
 
   const snapshot = await prisma.workbookSyncSnapshot.upsert({

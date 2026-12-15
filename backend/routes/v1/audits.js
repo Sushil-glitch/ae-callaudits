@@ -222,6 +222,7 @@ auditsRouter.post('/correction', requireAuth, validate(z.object({
       return reqApproval
     })
 
+    req.app.get('io')?.emit('audit:submitted', { userId: req.user.id, auditDate: sub.auditDate, slotId: sub.slotId, status: 'UNDER_REVIEW' })
     res.status(201).json({ approval })
   } catch (err) {
     res.status(500).json({ error: err.message })
