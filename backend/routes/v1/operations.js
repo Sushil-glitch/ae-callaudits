@@ -422,6 +422,8 @@ announcementsRouter.post('/', requireAuth, requireRole('MANAGER', 'SUPER_ADMIN')
     io.emit('announcement:new', announcement)
     recipientIds.forEach(uid => {
       io.to(`user:${uid}`).emit('notification:new', {
+        id: `ann_${announcement.id}_${uid}`,
+        userId: uid,
         title: `Announcement: ${announcement.title}`,
         message: `${req.user.name}: ${announcement.body.slice(0, 240)}`,
         type: 'info',
@@ -429,6 +431,20 @@ announcementsRouter.post('/', requireAuth, requireRole('MANAGER', 'SUPER_ADMIN')
     })
   }
   res.status(201).json({ announcement, notifiedCount: recipientIds.length })
+})
+
+announcementsRouter.delete('/:id', requireAuth, requireRole('MANAGER', 'SUPER_ADMIN'), async (req, res) => {
+  const existing = await prisma.announcement.findUnique({ where: { id: req.params.id } })
+  if (!existing || existing.deletedAt) return res.status(404).json({ error: 'Announcement not found' })
+  if (req.user.role === 'MANAGER' && existing.authorId !== req.user.id) {
+    return res.status(403).json({ error: 'Forbidden: you can only delete announcements you published' })
+  }
+  await prisma.$transaction(async (tx) => {
+    await tx.announcement.update({ where: { id: existing.id }, data: { deletedAt: new Date() } })
+    await recordActivity(tx, req.user, `Deleted announcement: ${existing.title}`)
+  })
+  req.app.get('io')?.emit('announcement:new', { deletedId: existing.id })
+  res.json({ success: true })
 })
 
 module.exports = { followupsRouter, tasksRouter, escalationsRouter, notificationsRouter, announcementsRouter }

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Megaphone, Send } from 'lucide-react'
+import { Megaphone, Send, Trash2 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useData } from '../../context/DataContext'
 import { useToast } from '../../context/ToastContext'
@@ -7,7 +7,7 @@ import FilterSelect from '../FilterSelect'
 
 export default function AnnouncementsView({ canPost = false }) {
   const { user } = useAuth()
-  const { getStore, postAnnouncement } = useData()
+  const { getStore, postAnnouncement, deleteAnnouncement } = useData()
   const { addToast } = useToast()
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
@@ -85,11 +85,31 @@ export default function AnnouncementsView({ canPost = false }) {
           const postedAt = a.createdAt
             ? new Date(a.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
             : ''
+          const canDelete = canPost && (user?.role === 'admin' || a.authorId === user?.id)
           return (
             <div key={a.id} className="card">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, flexWrap: 'wrap', gap: 8 }}>
                 <strong style={{ fontSize: 16 }}>{a.title}</strong>
-                <span className="badge badge-primary" style={{ textTransform: 'capitalize' }}>Audience: {a.audience}</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span className="badge badge-primary" style={{ textTransform: 'capitalize' }}>Audience: {a.audience}</span>
+                  {canDelete && (
+                    <button
+                      type="button"
+                      className="btn btn-red btn-xs"
+                      aria-label={`Delete ${a.title}`}
+                      onClick={async () => {
+                        try {
+                          await deleteAnnouncement(a.id)
+                          addToast('Announcement deleted.', 'info')
+                        } catch (err) {
+                          addToast(err.message || 'Failed to delete announcement.', 'error')
+                        }
+                      }}
+                    >
+                      <Trash2 size={13} /> Delete
+                    </button>
+                  )}
+                </div>
               </div>
               <p style={{ fontSize: 14, color: 'var(--text-secondary)', marginBottom: 10 }}>{a.body}</p>
               <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>

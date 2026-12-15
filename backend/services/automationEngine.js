@@ -96,20 +96,30 @@ async function runAutomationTick(io = null) {
           where: { isActive: true, deletedAt: null, role: { name: 'EMPLOYEE' } },
           select: { id: true },
         })
+        const existingSubs = await prisma.auditSubmission.findMany({
+          where: { auditDate: todayIst },
+          select: { userId: true, slotId: true },
+        })
+        const existingSet = new Set(existingSubs.map(x => `${x.userId}:${x.slotId}`))
+        const toCreate = []
         for (const s of slots) {
           if (nowMin > parseHmToMinutes(s.deadlineIst) + 15) {
             for (const emp of employees) {
               if (exemptUsers.has(emp.id)) continue
-              const exists = await prisma.auditSubmission.findUnique({
-                where: { userId_slotId_auditDate: { userId: emp.id, slotId: s.id, auditDate: todayIst } },
-              })
-              if (!exists) {
-                await prisma.auditSubmission.create({
-                  data: { userId: emp.id, slotId: s.id, auditDate: todayIst, status: 'MISSED', missReason: 'Auto-detected missed deadline' },
+              if (!existingSet.has(`${emp.id}:${s.id}`)) {
+                toCreate.push({
+                  userId: emp.id,
+                  slotId: s.id,
+                  auditDate: todayIst,
+                  status: 'MISSED',
+                  missReason: 'Auto-detected missed deadline',
                 })
               }
             }
           }
+        }
+        if (toCreate.length > 0) {
+          await prisma.auditSubmission.createMany({ data: toCreate, skipDuplicates: true })
         }
       })
     }

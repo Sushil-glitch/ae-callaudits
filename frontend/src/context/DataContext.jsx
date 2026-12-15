@@ -42,10 +42,12 @@ export function DataProvider({ children }) {
   const [version, setVersion] = useState(0)
   const syncInFlightRef = useRef(null)
   const hasLoadedRef = useRef(false)
+  const lastSyncAtRef = useRef(0)
 
   const syncFromApi = useCallback(async () => {
     if (!user || !getAccessToken()) {
       hasLoadedRef.current = false
+      lastSyncAtRef.current = 0
       setStore(EMPTY_STORE)
       return
     }
@@ -153,6 +155,7 @@ export function DataProvider({ children }) {
         workbook: extra.workbook || { connection: null, outbox: [], logs: [], snapshot: null },
       })
       hasLoadedRef.current = true
+      lastSyncAtRef.current = Date.now()
       setVersion(v => v + 1)
       } catch (err) {
         console.error('[DataContext sync]', err.message)
@@ -186,11 +189,30 @@ export function DataProvider({ children }) {
     refreshEvents.forEach(ev => socket.on(ev, () => syncFromApi()))
     socket.on('notification:new', payload => {
       if (payload?.title) {
+        const nid = payload.id || `live_${Date.now()}`
+        setStore(prev => {
+          if (prev.notifications.some(n => n.id === nid)) return prev
+          const item = {
+            id: nid,
+            userId: payload.userId || user.id,
+            title: payload.title,
+            message: payload.message || '',
+            type: payload.type || 'info',
+            read: false,
+            readAt: null,
+            at: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+          }
+          return { ...prev, notifications: [item, ...prev.notifications] }
+        })
         addToast(`${payload.title}${payload.message ? ` — ${payload.message}` : ''}`, payload.type || 'info')
       }
-      syncFromApi()
+      void syncFromApi()
     })
-    const onFocus = () => syncFromApi()
+    const onFocus = () => {
+      if (Date.now() - lastSyncAtRef.current > 15000) {
+        void syncFromApi()
+      }
+    }
     window.addEventListener('focus', onFocus)
     return () => {
       window.removeEventListener('focus', onFocus)
@@ -219,7 +241,7 @@ export function DataProvider({ children }) {
           salesPoints: Number(slotData.salesPoints || 0),
         }),
       })
-      await syncFromApi()
+      void syncFromApi()
       return { success: true }
     } catch (err) {
       return { success: false, error: err.message }
@@ -229,7 +251,7 @@ export function DataProvider({ children }) {
   const markMissed = useCallback(async (_userId, slotId, reason, date = getTodayIst()) => {
     try {
       await apiFetch('/audits/miss', { method: 'POST', body: JSON.stringify({ slotId, auditDate: date, reason }) })
-      await syncFromApi()
+      void syncFromApi()
       return { success: true }
     } catch (err) {
       return { success: false, error: err.message }
@@ -238,12 +260,19 @@ export function DataProvider({ children }) {
 
   const approveMiss = useCallback(async (approvalId, approved) => {
     await apiFetch(`/approvals/${approvalId}/review`, { method: 'POST', body: JSON.stringify({ approved }) })
-    await syncFromApi()
+    setStore(prev => ({ ...prev, approvals: prev.approvals.filter(a => a.id !== approvalId) }))
+    void syncFromApi()
   }, [syncFromApi])
 
   const addFollowup = useCallback(async (_userId, contact, notes, phone = '') => {
-    await apiFetch('/followups', { method: 'POST', body: JSON.stringify({ contact, notes, phone }) })
-    await syncFromApi()
+    const data = await apiFetch('/followups', { method: 'POST', body: JSON.stringify({ contact, notes, phone }) })
+    if (data?.followup) {
+      setStore(prev => ({
+        ...prev,
+        followups: [{ ...data.followup, date: data.followup.followupDate, at: 'Just now' }, ...prev.followups],
+      }))
+    }
+    void syncFromApi()
   }, [syncFromApi])
 
   const completeFollowup = useCallback(async (id) => {
@@ -259,24 +288,41 @@ export function DataProvider({ children }) {
   }, [syncFromApi])
 
   const assignTask = useCallback(async (assigneeId, _assignedBy, title, priority, dueDate) => {
-    await apiFetch('/tasks', { method: 'POST', body: JSON.stringify({ assigneeId, title, priority, dueDate }) })
-    await syncFromApi()
+    const data = await apiFetch('/tasks', { method: 'POST', body: JSON.stringify({ assigneeId, title, priority, dueDate }) })
+    if (data?.task) {
+      setStore(prev => ({ ...prev, tasks: [data.task, ...prev.tasks] }))
+    }
+    void syncFromApi()
   }, [syncFromApi])
 
   const updateTaskStatus = useCallback(async (taskId, status) => {
     setStore(prev => ({ ...prev, tasks: prev.tasks.map(t => t.id === taskId ? { ...t, status } : t) }))
     await apiFetch(`/tasks/${taskId}/status`, { method: 'PATCH', body: JSON.stringify({ status }) })
-    syncFromApi()
+    void syncFromApi()
   }, [syncFromApi])
 
   const escalateEmployee = useCallback(async (userId, _mgr, reason) => {
-    await apiFetch('/escalations', { method: 'POST', body: JSON.stringify({ userId, reason }) })
-    await syncFromApi()
+    const data = await apiFetch('/escalations', { method: 'POST', body: JSON.stringify({ userId, reason }) })
+    if (data?.escalation) {
+      const e = data.escalation
+      setStore(prev => ({
+        ...prev,
+        escalations: [{
+          ...e,
+          employeeName: e.user?.name || 'Employee',
+          escalatedByName: e.escalatedBy?.name || 'Manager',
+          date: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }),
+          time: new Date().toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' }),
+          slotsCompleted: 0, totalCalls: 0, slotsMissed: 0, pendingFollowups: 0,
+        }, ...prev.escalations],
+      }))
+    }
+    void syncFromApi()
   }, [syncFromApi])
 
   const triggerAlert = useCallback(async (userId, _mgr, message) => {
     await apiFetch('/notifications/trigger', { method: 'POST', body: JSON.stringify({ userId, ...(message ? { message } : {}) }) })
-    await syncFromApi()
+    void syncFromApi()
   }, [syncFromApi])
 
   const submitCorrection = useCallback(async (userId, date, slotId, reason, proposedCalls) => {
@@ -301,12 +347,18 @@ export function DataProvider({ children }) {
         },
       }),
     })
-    await syncFromApi()
+    void syncFromApi()
   }, [store.audits, syncFromApi])
 
   const resolveEscalation = useCallback(async (escId, resolutionNote, _by, action = 'accept') => {
     const res = await apiFetch(`/escalations/${escId}/resolve`, { method: 'POST', body: JSON.stringify({ resolutionNote, action }) })
-    await syncFromApi()
+    if (res?.escalation) {
+      setStore(prev => ({
+        ...prev,
+        escalations: prev.escalations.map(e => e.id === escId ? { ...e, status: res.escalation.status, resolutionNote: res.escalation.resolutionNote } : e),
+      }))
+    }
+    void syncFromApi()
     return res
   }, [syncFromApi])
 
@@ -328,8 +380,17 @@ export function DataProvider({ children }) {
   }, [])
 
   const postAnnouncement = useCallback(async (_authorId, title, body, audience) => {
-    await apiFetch('/announcements', { method: 'POST', body: JSON.stringify({ title, body, audience: audience === 'employee' ? 'EMPLOYEE' : audience === 'manager' ? 'MANAGER' : 'all' }) })
-    await syncFromApi()
+    const data = await apiFetch('/announcements', { method: 'POST', body: JSON.stringify({ title, body, audience: audience === 'employee' ? 'EMPLOYEE' : audience === 'manager' ? 'MANAGER' : 'all' }) })
+    if (data?.announcement) {
+      setStore(prev => ({ ...prev, announcements: [data.announcement, ...prev.announcements] }))
+    }
+    void syncFromApi()
+  }, [syncFromApi])
+
+  const deleteAnnouncement = useCallback(async (id) => {
+    await apiFetch(`/announcements/${id}`, { method: 'DELETE' })
+    setStore(prev => ({ ...prev, announcements: prev.announcements.filter(a => a.id !== id) }))
+    void syncFromApi()
   }, [syncFromApi])
 
   const createUser = useCallback(async (payload) => {
@@ -398,7 +459,10 @@ export function DataProvider({ children }) {
       method: 'POST',
       body: JSON.stringify({ date }),
     })
-    await syncFromApi()
+    if (res?.snapshot) {
+      setStore(prev => ({ ...prev, workbook: { ...prev.workbook, snapshot: res.snapshot } }))
+    }
+    void syncFromApi()
     return res
   }, [syncFromApi])
 
@@ -480,7 +544,7 @@ export function DataProvider({ children }) {
       addFollowup, completeFollowup, deleteFollowup,
       assignTask, updateTaskStatus,
       escalateEmployee, triggerAlert, resolveEscalation,
-      markNotificationRead, markAllNotificationsRead, postAnnouncement,
+      markNotificationRead, markAllNotificationsRead, postAnnouncement, deleteAnnouncement,
       createUser, updateUser, createInvite, createTeam, updateConfig, toggleAutomation, resyncWorkbook, syncWorkbookAll,
       getTeamSummary, getPendingApprovals,
     }}>

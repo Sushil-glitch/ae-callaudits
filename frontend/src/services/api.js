@@ -76,25 +76,39 @@ export async function apiFetch(path, options = {}) {
     if (rt) headers['x-refresh-token'] = rt
   }
 
-  let res = await fetch(url, {
-    ...options,
-    headers,
-    credentials: 'include',
-  })
+  const controller = !options.signal ? new AbortController() : null
+  const timer = controller ? setTimeout(() => controller.abort(), options.timeoutMs || 30000) : null
+  let res
+  try {
+    res = await fetch(url, {
+      ...options,
+      headers,
+      credentials: 'include',
+      signal: options.signal || controller?.signal,
+    })
 
-  if (res.status === 401 && !options._retried && !path.startsWith('/auth/login') && !path.startsWith('/auth/refresh')) {
-    const newToken = await refreshAccessToken()
-    if (newToken) {
-      headers.Authorization = `Bearer ${newToken}`
-      res = await fetch(url, { ...options, headers, credentials: 'include', _retried: true })
+    if (res.status === 401 && !options._retried && !path.startsWith('/auth/login') && !path.startsWith('/auth/refresh')) {
+      const newToken = await refreshAccessToken()
+      if (newToken) {
+        headers.Authorization = `Bearer ${newToken}`
+        res = await fetch(url, { ...options, headers, credentials: 'include', signal: options.signal || controller?.signal })
+      }
     }
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      throw new Error('Request timed out. Please try again.')
+    }
+    throw err
+  } finally {
+    if (timer) clearTimeout(timer)
   }
 
   const contentType = res.headers.get('content-type') || ''
   const data = contentType.includes('application/json') ? await res.json() : await res.text()
 
   if (!res.ok) {
-    const message = typeof data === 'object' && data?.error ? data.error : `Request failed (${res.status})`
+    const rawErr = typeof data === 'object' ? (data?.error?.message || (typeof data?.error === 'string' ? data.error : data?.message)) : null
+    const message = rawErr || `Request failed (${res.status})`
     const err = new Error(message)
     err.status = res.status
     err.details = data?.details
