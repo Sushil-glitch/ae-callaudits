@@ -33,6 +33,7 @@ export default function EmployeeAnalytics() {
     sales: acc.sales + d.sales,
   }), { calls: 0, answered: 0, converted: 0, sales: 0 })
 
+  const activeDays = dailyStats.filter(d => d.calls > 0).length
   const maxCalls = Math.max(...dailyStats.map(d => d.calls), 1)
   const pickRate = calcPercentage(totals.answered, totals.calls)
   const convRate = calcPercentage(totals.converted, totals.answered)
@@ -47,7 +48,7 @@ export default function EmployeeAnalytics() {
       </div>
 
       <div className="metrics">
-        <MetricCard label="Lifetime Calls" value={totals.calls} sub={`${dailyStats.length} active days`} icon={Phone} bgColor="var(--primary-subtle)" fgColor="var(--primary)" />
+        <MetricCard label="Lifetime Calls" value={totals.calls} sub={`${activeDays} active days`} icon={Phone} bgColor="var(--primary-subtle)" fgColor="var(--primary)" />
         <MetricCard label="Pick Rate" value={`${pickRate}%`} sub={`Target: ${store.config.minPickRate}%`} icon={CheckCircle} bgColor="var(--green-subtle)" fgColor="var(--green)" />
         <MetricCard label="Conversion Rate" value={`${convRate}%`} sub={`Target: ${store.config.minConversionRate}%`} icon={Target} bgColor="var(--purple-subtle)" fgColor="var(--purple)" />
         <MetricCard label="Sales Points" value={totals.sales} sub="Total earned" icon={Award} bgColor="var(--amber-subtle)" fgColor="var(--amber)" />
@@ -62,7 +63,14 @@ export default function EmployeeAnalytics() {
             <div className="bar-row">
               <span className="bar-label">{d.date} Calls</span>
               <div className="bar-track">
-                <div className="bar-fill" style={{ width: `${(d.calls / maxCalls) * 100}%`, background: 'var(--primary)' }}>
+                <div
+                  className="bar-fill"
+                  style={{
+                    width: d.calls > 0 ? `${Math.max((d.calls / maxCalls) * 100, 6)}%` : '28px',
+                    background: d.calls > 0 ? 'var(--primary)' : 'var(--text-muted)',
+                    opacity: d.calls > 0 ? 1 : 0.45,
+                  }}
+                >
                   {d.calls}
                 </div>
               </div>
@@ -70,7 +78,14 @@ export default function EmployeeAnalytics() {
             <div className="bar-row">
               <span className="bar-label">Converted</span>
               <div className="bar-track">
-                <div className="bar-fill" style={{ width: `${(d.converted / maxCalls) * 100}%`, background: 'var(--green)' }}>
+                <div
+                  className="bar-fill"
+                  style={{
+                    width: d.converted > 0 ? `${Math.max((d.converted / maxCalls) * 100, 6)}%` : '28px',
+                    background: d.converted > 0 ? 'var(--green)' : 'var(--text-muted)',
+                    opacity: d.converted > 0 ? 1 : 0.45,
+                  }}
+                >
                   {d.converted}
                 </div>
               </div>
