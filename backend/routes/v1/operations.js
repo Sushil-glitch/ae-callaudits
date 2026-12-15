@@ -159,6 +159,20 @@ tasksRouter.patch('/:id/status', requireAuth, validate(z.object({
   res.json({ task: updated })
 })
 
+tasksRouter.delete('/:id', requireAuth, requireRole('MANAGER', 'SUPER_ADMIN'), async (req, res) => {
+  const task = await prisma.task.findUnique({ where: { id: req.params.id } })
+  if (!task || task.deletedAt) return res.status(404).json({ error: 'Task not found' })
+  if (!(await assertManagerCanAccessUser(req.user, task.assigneeId))) {
+    return res.status(403).json({ error: 'Forbidden: employee not in your team' })
+  }
+  await prisma.$transaction(async (tx) => {
+    await tx.task.update({ where: { id: task.id }, data: { deletedAt: new Date() } })
+    await recordActivity(tx, req.user, `Deleted task "${task.title}"`)
+  })
+  req.app.get('io')?.to(`user:${task.assigneeId}`).emit('task:assigned', { deletedId: task.id })
+  res.json({ success: true })
+})
+
 // --- ESCALATIONS ---
 escalationsRouter.get('/', requireAuth, requireRole('MANAGER', 'SUPER_ADMIN'), async (req, res) => {
   const where = {}

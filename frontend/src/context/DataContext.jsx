@@ -301,6 +301,12 @@ export function DataProvider({ children }) {
     void syncFromApi()
   }, [syncFromApi])
 
+  const deleteTask = useCallback(async (taskId) => {
+    await apiFetch(`/tasks/${taskId}`, { method: 'DELETE' })
+    setStore(prev => ({ ...prev, tasks: prev.tasks.filter(t => t.id !== taskId) }))
+    void syncFromApi()
+  }, [syncFromApi])
+
   const escalateEmployee = useCallback(async (userId, _mgr, reason) => {
     const data = await apiFetch('/escalations', { method: 'POST', body: JSON.stringify({ userId, reason }) })
     if (data?.escalation) {
@@ -542,7 +548,7 @@ export function DataProvider({ children }) {
       version, loading, syncFromApi, getStore, getEmpAudit,
       submitSlot, markMissed, approveMiss, submitCorrection, reviewCorrection: approveMiss,
       addFollowup, completeFollowup, deleteFollowup,
-      assignTask, updateTaskStatus,
+      assignTask, updateTaskStatus, deleteTask,
       escalateEmployee, triggerAlert, resolveEscalation,
       markNotificationRead, markAllNotificationsRead, postAnnouncement, deleteAnnouncement,
       createUser, updateUser, createInvite, createTeam, updateConfig, toggleAutomation, resyncWorkbook, syncWorkbookAll,

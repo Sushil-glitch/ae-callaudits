@@ -11,6 +11,17 @@ export default function AdminEscalations() {
   const store = getStore()
 
   const [notes, setNotes] = useState({})
+  const [statusFilter, setStatusFilter] = useState('ALL')
+
+  const counts = {
+    ALL: store.escalations.length,
+    Open: store.escalations.filter(e => e.status === 'Open').length,
+    Resolved: store.escalations.filter(e => e.status === 'Resolved').length,
+    Declined: store.escalations.filter(e => e.status === 'Declined').length,
+  }
+  const filteredEscalations = statusFilter === 'ALL'
+    ? store.escalations
+    : store.escalations.filter(e => e.status === statusFilter)
 
   async function handleResolve(escId, action = 'accept') {
     const isDecline = action === 'decline'
@@ -38,15 +49,35 @@ export default function AdminEscalations() {
         </div>
       </div>
 
-      {store.escalations.length === 0 ? (
+      <div className="tabs-line" role="tablist">
+        {[
+          { key: 'ALL', label: `All (${counts.ALL})` },
+          { key: 'Open', label: `Pending Approval (${counts.Open})` },
+          { key: 'Resolved', label: `Accepted & Sent (${counts.Resolved})` },
+          { key: 'Declined', label: `Declined (${counts.Declined})` },
+        ].map(t => (
+          <button
+            key={t.key}
+            type="button"
+            role="tab"
+            aria-selected={statusFilter === t.key}
+            className={`tab-line-btn ${statusFilter === t.key ? 'active' : ''}`}
+            onClick={() => setStatusFilter(t.key)}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {filteredEscalations.length === 0 ? (
         <div className="empty-state big">
           <CheckCircle size={40} />
           <h3>No Escalations</h3>
-          <p>All teams are operating normally.</p>
+          <p>{statusFilter === 'ALL' ? 'All teams are operating normally.' : 'No escalations match this status.'}</p>
         </div>
       ) : (
         <div className="escalation-list">
-          {store.escalations.map(esc => {
+          {filteredEscalations.map(esc => {
             const empName = esc.employeeName || esc.user?.name || 'Employee'
             const byName = esc.escalatedByName || (typeof esc.escalatedBy === 'string' ? esc.escalatedBy : esc.escalatedBy?.name) || 'Manager'
             return (

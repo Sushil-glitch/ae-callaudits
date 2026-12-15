@@ -1,14 +1,15 @@
 import { useState } from 'react'
-import { RefreshCw, Plus, Search } from 'lucide-react'
+import { RefreshCw, Plus, Search, Check, Trash2 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useData } from '../../context/DataContext'
 import { useToast } from '../../context/ToastContext'
 import { getDateOffset } from '../../services/mockStore'
 import EmployeeSelect from '../../components/EmployeeSelect'
+import FilterSelect from '../../components/FilterSelect'
 
 export default function ManagerFollowupsTasks() {
   const { user } = useAuth()
-  const { getStore, assignTask } = useData()
+  const { getStore, assignTask, updateTaskStatus, deleteTask } = useData()
   const { addToast } = useToast()
   const store = getStore()
 
@@ -19,6 +20,8 @@ export default function ManagerFollowupsTasks() {
   const [priority, setPriority] = useState('Medium')
   const [dueDate, setDueDate] = useState(getDateOffset(0))
   const [search, setSearch] = useState('')
+  const [taskStatusFilter, setTaskStatusFilter] = useState('ALL')
+  const [taskSearch, setTaskSearch] = useState('')
 
   async function handleAssign(e) {
     e.preventDefault()
@@ -30,6 +33,14 @@ export default function ManagerFollowupsTasks() {
     setTitle('')
     addToast('Task assigned to employee.', 'success')
   }
+
+  const filteredTasks = store.tasks.filter(t => {
+    if (taskStatusFilter !== 'ALL' && t.status !== taskStatusFilter) return false
+    if (!taskSearch.trim()) return true
+    const emp = store.users.find(u => u.id === t.assigneeId)
+    const q = taskSearch.toLowerCase()
+    return (t.title || '').toLowerCase().includes(q) || (emp?.name || '').toLowerCase().includes(q)
+  })
 
   const filteredFollowups = store.followups.filter(f =>
     !search.trim() || f.contact.toLowerCase().includes(search.toLowerCase()) || (f.notes || '').toLowerCase().includes(search.toLowerCase())
@@ -72,20 +83,77 @@ export default function ManagerFollowupsTasks() {
         </form>
       </div>
 
-      <div className="section-head"><div className="section-title">Assigned Tasks ({store.tasks.length})</div></div>
+      <div className="section-head" style={{ gap: 10, flexWrap: 'wrap' }}>
+        <div className="section-title">Assigned Tasks ({filteredTasks.length})</div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <div style={{ position: 'relative', width: 210 }}>
+            <Search size={14} style={{ position: 'absolute', left: 10, top: 11, color: 'var(--text-muted)' }} />
+            <input style={{ paddingLeft: 30 }} placeholder="Search tasks or employee..." value={taskSearch} onChange={e => setTaskSearch(e.target.value)} />
+          </div>
+          <FilterSelect
+            ariaLabel="Filter tasks by status"
+            value={taskStatusFilter}
+            onChange={setTaskStatusFilter}
+            minWidth={145}
+            options={[
+              { value: 'ALL', label: 'All Statuses' },
+              { value: 'Pending', label: 'Pending' },
+              { value: 'In Progress', label: 'In Progress' },
+              { value: 'Completed', label: 'Completed' },
+            ]}
+          />
+        </div>
+      </div>
       <div className="tbl-wrap" style={{ marginBottom: 28 }}>
         <table className="tbl">
-          <thead><tr><th>Employee</th><th>Task</th><th>Priority</th><th>Due</th><th>Status</th></tr></thead>
+          <thead><tr><th>Employee</th><th>Task</th><th>Priority</th><th>Due</th><th>Status</th><th>Action</th></tr></thead>
           <tbody>
-            {store.tasks.map(t => {
+            {filteredTasks.length === 0 ? (
+              <tr><td colSpan="6" className="tbl-empty">No tasks match the current filter.</td></tr>
+            ) : filteredTasks.map(t => {
               const emp = store.users.find(u => u.id === t.assigneeId)
               return (
                 <tr key={t.id}>
-                  <td><strong>{emp?.name || t.assigneeId}</strong></td>
+                  <td><strong>{emp?.name || t.assignee?.name || t.assigneeId}</strong></td>
                   <td>{t.title}</td>
                   <td><span className={`badge ${t.priority === 'High' ? 'badge-missed' : 'badge-warning'}`}>{t.priority}</span></td>
                   <td>{t.dueDate}</td>
-                  <td><span className={`badge ${t.status === 'Completed' ? 'badge-done' : 'badge-pending'}`}>{t.status}</span></td>
+                  <td><span className={`badge ${t.status === 'Completed' ? 'badge-done' : t.status === 'In Progress' ? 'badge-primary' : 'badge-pending'}`}>{t.status}</span></td>
+                  <td>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      {t.status !== 'Completed' && (
+                        <button
+                          type="button"
+                          className="btn btn-green btn-xs"
+                          onClick={async () => {
+                            try {
+                              await updateTaskStatus(t.id, 'Completed')
+                              addToast('Task marked as Completed — Done!', 'success')
+                            } catch (err) {
+                              addToast(err.message || 'Failed to update task.', 'error')
+                            }
+                          }}
+                        >
+                          <Check size={12} /> Done
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn btn-red btn-xs"
+                        aria-label={`Delete task ${t.title}`}
+                        onClick={async () => {
+                          try {
+                            await deleteTask(t.id)
+                            addToast('Task deleted.', 'info')
+                          } catch (err) {
+                            addToast(err.message || 'Failed to delete task.', 'error')
+                          }
+                        }}
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  </td>
                 </tr>
               )
             })}

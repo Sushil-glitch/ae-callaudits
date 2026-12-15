@@ -1,18 +1,31 @@
 import { useState, useEffect, useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { Database, RefreshCw, Users, Phone, CheckSquare, FileText, Layers, Search, Clock, ArrowRight, Download } from 'lucide-react'
+import { Database, RefreshCw, Users, Phone, CheckSquare, FileText, Layers, Search, Clock, ArrowRight, Download, Printer } from 'lucide-react'
 import { useData } from '../../context/DataContext'
 import { useToast } from '../../context/ToastContext'
 import { apiFetch } from '../../services/api'
 import MetricCard from '../MetricCard'
 import FilterSelect from '../FilterSelect'
 
+function formatSyncAgo(iso) {
+  if (!iso) return null
+  const diffMin = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000))
+  if (diffMin < 1) return 'Synced just now'
+  if (diffMin < 60) return `Synced ${diffMin}m ago`
+  const diffHr = Math.floor(diffMin / 60)
+  return `Synced ${diffHr}h ago`
+}
+
 export function WorkbookSummaryCard({ targetTo, snapshot }) {
   const wbCounts = snapshot?.counts || {}
+  const syncAgo = formatSyncAgo(snapshot?.syncedAt)
   return (
     <div className="card" style={{ marginBottom: 24 }}>
       <div className="card-header">
-        <div className="card-title"><Database size={17} /> WorkBook Synced Summary</div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <div className="card-title"><Database size={17} /> WorkBook Synced Summary</div>
+          {syncAgo && <span className="badge badge-info">{syncAgo}</span>}
+        </div>
         <Link to={targetTo} className="btn btn-ghost btn-xs">Explore All Synced Data <ArrowRight size={12} /></Link>
       </div>
       <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', fontSize: 13.5 }}>
@@ -341,6 +354,9 @@ export default function WorkbookDataView() {
           </button>
           <button className="btn btn-outline btn-sm" onClick={handleExportCsv} disabled={!snapshot}>
             <Download size={14} /> Export CSV
+          </button>
+          <button className="btn btn-outline btn-sm" onClick={() => window.print()}>
+            <Printer size={14} /> Print / PDF
           </button>
         </div>
       </div>

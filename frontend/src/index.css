@@ -1118,6 +1118,21 @@ textarea { resize: vertical; min-height: 84px; }
   .app-splash-logo, .app-splash-bar-fill { animation: none; }
 }
 
+@media print {
+  .sidebar, .topbar, .mobile-bottom-nav, .filter-bar, .tabs-line, .toast-rack, .btn {
+    display: none !important;
+  }
+  .main-content, .page {
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+  }
+  .card, .tbl-wrap {
+    box-shadow: none !important;
+    break-inside: avoid;
+  }
+}
+
 .auth-split {
   min-height: 100vh;
   display: grid;
