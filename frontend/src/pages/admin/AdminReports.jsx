@@ -28,12 +28,32 @@ export default function AdminReports() {
     pendingSlots += Math.max(0, s.totalSlots - s.done - s.slotsMissed)
   })
 
+  const slotSeries = store.config.slots.map((slot, idx) => {
+    let val = 0
+    summary.forEach(emp => {
+      const slotCalls = Number(emp.data?.slots?.[slot.id]?.data?.totalCalls || 0)
+      if (slotCalls > 0) {
+        val += slotCalls
+      } else if (emp.fromSalepoint && emp.salepoint) {
+        const spIntervals = [
+          emp.salepoint.interval1100,
+          emp.salepoint.interval1240,
+          emp.salepoint.interval1640,
+          emp.salepoint.interval1900,
+        ]
+        val += Number(spIntervals[idx] || 0)
+      }
+    })
+    return { label: slot.label, value: val * mult }
+  })
+
   function handleExportCsv() {
     setExporting(true)
     setTimeout(() => {
       const rows = summary.map(s => ({
         Date: getDateOffset(0),
         Employee: s.name,
+        Team: (s.teams || []).map(t => t.name).join(', ') || '—',
         Calls: s.calls * mult,
         Answered: s.answered * mult,
         PickRatePct: calcPercentage(s.answered, s.calls),
@@ -79,13 +99,8 @@ export default function AdminReports() {
         <div className="card">
           <div className="card-header"><div className="card-title">Trend vs Target</div></div>
           <AreaLineChart
-            series={[
-              { label: 'Slot 1', value: Math.round(totalCalls * 0.28) },
-              { label: 'Slot 2', value: Math.round(totalCalls * 0.24) },
-              { label: 'Slot 3', value: Math.round(totalCalls * 0.26) },
-              { label: 'Slot 4', value: Math.round(totalCalls * 0.22) },
-            ]}
-            target={Math.round((store.config.dailyCallTarget * mult) / 4)}
+            series={slotSeries.length > 0 ? slotSeries : [{ label: 'Total', value: totalCalls }]}
+            target={Math.round((store.config.dailyCallTarget * mult) / Math.max(store.config.slots.length, 1))}
           />
         </div>
 
@@ -108,11 +123,11 @@ export default function AdminReports() {
           </thead>
           <tbody>
             {summary.map(s => {
-              const team = store.teams.find(t => t.id === s.teamId)
+              const teamLabel = (s.teams || []).map(t => t.name).join(', ') || '—'
               return (
                 <tr key={s.userId}>
                   <td><strong>{s.name}</strong></td>
-                  <td>{team?.name || '—'}</td>
+                  <td>{teamLabel}</td>
                   <td>{s.done}/{s.totalSlots}</td>
                   <td className="tabular">{s.calls * mult}</td>
                   <td className="tabular">{calcPercentage(s.answered, s.calls)}%</td>

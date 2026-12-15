@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ClipboardList } from 'lucide-react'
+import { ClipboardList, Search } from 'lucide-react'
 import { useData } from '../../context/DataContext'
 import { getDateOffset } from '../../services/mockStore'
 
@@ -9,17 +9,25 @@ export default function AdminAudits() {
 
   const [dateFilter, setDateFilter] = useState(getDateOffset(0))
   const [teamFilter, setTeamFilter] = useState('all')
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [search, setSearch] = useState('')
 
-  const employees = store.users.filter(u => (u.role === 'EMPLOYEE' || u.role === 'employee') && (teamFilter === 'all' || u.teams?.[0]?.id === teamFilter || u.teamId === teamFilter))
+  const employees = store.users
+    .filter(u => (u.role === 'EMPLOYEE' || u.role === 'employee'))
+    .filter(u => teamFilter === 'all' || u.teams?.some(t => t.id === teamFilter) || u.teamId === teamFilter)
+    .filter(u => !search.trim() || (u.name || '').toLowerCase().includes(search.toLowerCase()) || (u.email || '').toLowerCase().includes(search.toLowerCase()))
+    .sort((a, b) => Number(Boolean(a.isHidden)) - Number(Boolean(b.isHidden)))
+
   const rows = []
   employees.forEach(emp => {
     const rec = store.audits[`${emp.id}_${dateFilter}`]
-    const team = emp.teams?.[0] || store.teams.find(t => t.id === emp.teamId)
+    const teamLabel = (emp.teams || []).map(t => t.name).join(', ') || store.teams.find(t => t.id === emp.teamId)?.name || '—'
     store.config.slots.forEach(slot => {
       const sd = rec?.slots?.[slot.id] || { status: 'pending', data: {} }
+      if (statusFilter !== 'all' && sd.status !== statusFilter) return
       rows.push({
         empName: emp.name,
-        teamName: team?.name || '—',
+        teamName: teamLabel,
         slotLabel: slot.label,
         status: sd.status,
         calls: sd.data?.totalCalls || 0,
@@ -40,10 +48,20 @@ export default function AdminAudits() {
       </div>
 
       <div className="filter-bar">
+        <div style={{ position: 'relative', flex: '1 1 200px', maxWidth: 260 }}>
+          <Search size={15} style={{ position: 'absolute', left: 10, top: 11, color: 'var(--text-muted)' }} />
+          <input style={{ paddingLeft: 32, width: '100%' }} placeholder="Search employee..." value={search} onChange={e => setSearch(e.target.value)} />
+        </div>
         <input type="date" value={dateFilter} onChange={e => setDateFilter(e.target.value)} />
         <select value={teamFilter} onChange={e => setTeamFilter(e.target.value)}>
           <option value="all">All Teams</option>
           {store.teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+        </select>
+        <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
+          <option value="all">All Statuses</option>
+          <option value="submitted">Submitted</option>
+          <option value="missed">Missed</option>
+          <option value="pending">Pending</option>
         </select>
       </div>
 

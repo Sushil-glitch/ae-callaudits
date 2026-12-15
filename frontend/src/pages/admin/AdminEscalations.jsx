@@ -12,6 +12,7 @@ export default function AdminEscalations() {
 
   const [notes, setNotes] = useState({})
   const [statusFilter, setStatusFilter] = useState('ALL')
+  const [busyId, setBusyId] = useState(null)
 
   const counts = {
     ALL: store.escalations.length,
@@ -24,8 +25,10 @@ export default function AdminEscalations() {
     : store.escalations.filter(e => e.status === statusFilter)
 
   async function handleResolve(escId, action = 'accept') {
+    if (busyId === escId) return
     const isDecline = action === 'decline'
     const note = (notes[escId] || '').trim() || (isDecline ? 'Declined by Super Admin.' : 'Reviewed and accepted. Escalation notice sent to employee.')
+    setBusyId(escId)
     try {
       const res = await resolveEscalation(escId, note, user.name, action)
       if (isDecline) {
@@ -37,6 +40,8 @@ export default function AdminEscalations() {
       }
     } catch (err) {
       addToast(err.message || 'Failed to update escalation.', 'error')
+    } finally {
+      setBusyId(null)
     }
   }
 
@@ -98,7 +103,7 @@ export default function AdminEscalations() {
               </div>
 
               <div className="escalation-body">
-                <div className="escalation-stat"><span className="label">Slots Completed</span><span className="value">{esc.slotsCompleted}/4</span></div>
+                <div className="escalation-stat"><span className="label">Slots Completed</span><span className="value">{esc.slotsCompleted}/{store.config.slots.length || 4}</span></div>
                 <div className="escalation-stat"><span className="label">Total Calls</span><span className="value">{esc.totalCalls}</span></div>
                 <div className="escalation-stat"><span className="label">Slots Missed</span><span className="value">{esc.slotsMissed}</span></div>
                 <div className="escalation-stat"><span className="label">Follow-ups Pending</span><span className="value">{esc.pendingFollowups}</span></div>
@@ -114,8 +119,12 @@ export default function AdminEscalations() {
                       onChange={e => setNotes(p => ({ ...p, [esc.id]: e.target.value }))}
                       style={{ flex: 1, minWidth: 160 }}
                     />
-                    <button type="button" className="btn btn-green btn-sm" onClick={() => handleResolve(esc.id, 'accept')}>Accept &amp; Send Mail</button>
-                    <button type="button" className="btn btn-red btn-sm" onClick={() => handleResolve(esc.id, 'decline')}>Decline</button>
+                    <button type="button" className="btn btn-green btn-sm" disabled={busyId === esc.id} onClick={() => handleResolve(esc.id, 'accept')}>
+                      {busyId === esc.id ? 'Processing...' : 'Accept & Send Mail'}
+                    </button>
+                    <button type="button" className="btn btn-red btn-sm" disabled={busyId === esc.id} onClick={() => handleResolve(esc.id, 'decline')}>
+                      Decline
+                    </button>
                   </div>
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>

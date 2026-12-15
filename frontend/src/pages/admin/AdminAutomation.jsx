@@ -61,7 +61,7 @@ export default function AdminAutomation() {
       <div className="page-header">
         <div>
           <div className="page-title"><Cpu size={24} /> Automation Center</div>
-          <div className="page-subtitle">Simulated client-side workflow rules (no background cron server active)</div>
+          <div className="page-subtitle">Automated background scheduler rules persisted in Neon PostgreSQL</div>
         </div>
         <button className="btn btn-primary btn-sm" onClick={() => { setStep(1); setDrawerOpen(true) }}>
           <Plus size={14} /> Create Rule
@@ -84,7 +84,7 @@ export default function AdminAutomation() {
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <strong style={{ fontSize: 15 }}>{a.name}</strong>
-                  <span className={`badge ${a.enabled ? 'badge-done' : 'badge-pending'}`}>{a.enabled ? 'Active (Simulated)' : 'Paused'}</span>
+                  <span className={`badge ${a.enabled ? 'badge-done' : 'badge-pending'}`}>{a.enabled ? (a.id.startsWith('custom_') ? 'Active (Local Preview)' : 'Active') : 'Paused'}</span>
                 </div>
                 <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 3 }}>
                   <strong>Trigger:</strong> {a.trigger} &rarr; <strong>Action:</strong> {a.action}

@@ -17,14 +17,14 @@ export default function AdminLogs() {
       if (roleFilter === 'employee') return r === 'EMPLOYEE'
       return true
     })
-    .filter(l => !search.trim() || l.actorName.toLowerCase().includes(search.toLowerCase()) || l.action.toLowerCase().includes(search.toLowerCase()))
+    .filter(l => !search.trim() || (l.actorName || '').toLowerCase().includes(search.toLowerCase()) || (l.action || '').toLowerCase().includes(search.toLowerCase()))
 
   return (
     <div className="page">
       <div className="page-header">
         <div>
           <div className="page-title"><Activity size={24} /> System Activity Logs</div>
-          <div className="page-subtitle">Immutable client-side audit trail of user and admin actions</div>
+          <div className="page-subtitle">Persistent Neon PostgreSQL audit trail of user and admin actions</div>
         </div>
       </div>
 
@@ -52,7 +52,11 @@ export default function AdminLogs() {
                 <td><strong>{l.actorName}</strong></td>
                 <td><span className="badge badge-primary" style={{ textTransform: 'capitalize' }}>{l.role}</span></td>
                 <td>{l.action}</td>
-                <td style={{ color: 'var(--text-muted)', fontSize: 12.5 }}>{l.timestamp}</td>
+                <td style={{ color: 'var(--text-muted)', fontSize: 12.5 }}>
+                  {l.createdAt
+                    ? new Date(l.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+                    : (l.timestamp || '—')}
+                </td>
               </tr>
             ))}
           </tbody>

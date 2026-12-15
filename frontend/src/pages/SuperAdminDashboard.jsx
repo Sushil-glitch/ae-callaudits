@@ -11,7 +11,7 @@ import { formatDate } from '../utils/helpers'
 export default function SuperAdminDashboard() {
   const { getStore, getTeamSummary, syncWorkbookAll } = useData()
   const { addToast } = useToast()
-  const [compare, setCompare] = useState('current')
+  const [compare, setCompare] = useState('combined')
   const [syncingWb, setSyncingWb] = useState(false)
   const store = getStore()
   const summary = getTeamSummary()
@@ -19,10 +19,21 @@ export default function SuperAdminDashboard() {
   const totalCalls = summary.reduce((s, e) => s + e.calls, 0)
   const openEscalations = store.escalations.filter(e => e.status === 'Open').length
 
-  const trendSeries = store.config.slots.map(s => {
+  const trendSeries = store.config.slots.map((s, idx) => {
     let val = 0
     summary.forEach(emp => {
-      val += Number(emp.data?.slots?.[s.id]?.data?.totalCalls || 0)
+      const slotVal = Number(emp.data?.slots?.[s.id]?.data?.totalCalls || 0)
+      if (slotVal > 0) {
+        val += slotVal
+      } else if (compare === 'combined' && emp.fromSalepoint && emp.salepoint) {
+        const spIntervals = [
+          emp.salepoint.interval1100,
+          emp.salepoint.interval1240,
+          emp.salepoint.interval1640,
+          emp.salepoint.interval1900,
+        ]
+        val += Number(spIntervals[idx] || 0)
+      }
     })
     return { label: s.label, value: val }
   })
@@ -79,7 +90,7 @@ export default function SuperAdminDashboard() {
         <div className="card-header">
           <div className="card-title">Organization Call Trend vs Target</div>
           <SegmentedControl
-            options={[{ value: 'current', label: 'This Week' }, { value: 'previous', label: 'Last Week' }]}
+            options={[{ value: 'combined', label: 'All Calls (Sync + Slots)' }, { value: 'slots', label: 'Audit Slots Only' }]}
             value={compare}
             onChange={setCompare}
           />
