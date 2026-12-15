@@ -1,28 +1,33 @@
 import { useState, useEffect } from 'react'
-import { User, Save, ShieldCheck, KeyRound, Eye, EyeOff } from 'lucide-react'
+import { User, Save, ShieldCheck, KeyRound, Eye, EyeOff, Mail, Briefcase, Users } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useData } from '../../context/DataContext'
 import { useToast } from '../../context/ToastContext'
 import { apiFetch } from '../../services/api'
+
+const AVATAR_COLORS = ['#2563EB', '#7C3AED', '#059669', '#D97706', '#DC2626', '#0891B2']
 
 export default function ProfileView() {
   const { user, updateProfile } = useAuth()
   const { getStore } = useData()
   const { addToast } = useToast()
   const store = getStore()
+
   const userTeamIds = user.teamIds || (user.teamId ? [user.teamId] : [])
   const userTeams = store.teams.filter(t => userTeamIds.includes(t.id) || t.members?.some(m => m.userId === user.id))
   const teamLabel = userTeams.length > 0
     ? userTeams.map(t => t.name).join(', ')
     : user.role === 'admin'
-      ? 'All Teams (Organization)'
+      ? 'Organization'
       : 'Unassigned'
   const roleLabel = user.role === 'admin' ? 'Super Admin' : user.role === 'manager' ? 'Manager' : 'Employee'
 
   const [name, setName] = useState(user.name || '')
   const [email, setEmail] = useState(user.email || '')
   const [title, setTitle] = useState(user.title || '')
+  const [avatarColor, setAvatarColor] = useState(user.avatarColor || '#2563EB')
   const [saving, setSaving] = useState(false)
+
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -33,7 +38,8 @@ export default function ProfileView() {
     setName(user.name || '')
     setEmail(user.email || '')
     setTitle(user.title || '')
-  }, [user.id, user.name, user.email, user.title])
+    setAvatarColor(user.avatarColor || '#2563EB')
+  }, [user.id, user.name, user.email, user.title, user.avatarColor])
 
   async function handleSave(e) {
     e.preventDefault()
@@ -43,7 +49,7 @@ export default function ProfileView() {
     }
     setSaving(true)
     try {
-      await updateProfile({ name: name.trim(), email: email.trim(), title: title.trim() })
+      await updateProfile({ name: name.trim(), email: email.trim(), title: title.trim(), avatarColor })
       addToast('Profile updated successfully.', 'success')
     } catch (err) {
       addToast(err.message || 'Failed to update profile.', 'error')
@@ -75,7 +81,7 @@ export default function ProfileView() {
       setCurrentPassword('')
       setNewPassword('')
       setConfirmPassword('')
-      addToast('Password changed successfully.', 'success')
+      addToast('Password updated successfully.', 'success')
     } catch (err) {
       addToast(err.message || 'Failed to change password.', 'error')
     } finally {
@@ -88,41 +94,76 @@ export default function ProfileView() {
       <div className="page-header">
         <div>
           <div className="page-title"><User size={24} /> My Profile</div>
-          <div className="page-subtitle">Manage your personal workspace details</div>
+          <div className="page-subtitle">Manage your personal details, team info, and account password</div>
+        </div>
+      </div>
+
+      {/* Top Profile Banner */}
+      <div className="card" style={{ marginBottom: 20, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 20, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+          <div className="avatar" style={{ width: 64, height: 64, fontSize: 24, background: avatarColor, flexShrink: 0 }}>
+            {(name || user.name || '?')[0]}
+          </div>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <span style={{ fontWeight: 800, fontSize: 19 }}>{name || user.name}</span>
+              <span className="badge badge-primary"><ShieldCheck size={12} /> {roleLabel}</span>
+              <span className="badge badge-done">Active</span>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginTop: 6, fontSize: 13, color: 'var(--text-secondary)', flexWrap: 'wrap' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><Mail size={13} /> {email || user.email}</span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><Users size={13} /> {teamLabel}</span>
+              {(title || user.title) && (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><Briefcase size={13} /> {title || user.title}</span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Avatar Color</span>
+          <div style={{ display: 'flex', gap: 6 }}>
+            {AVATAR_COLORS.map(c => (
+              <button
+                key={c}
+                type="button"
+                aria-label={`Select color ${c}`}
+                onClick={() => setAvatarColor(c)}
+                style={{
+                  width: 24,
+                  height: 24,
+                  borderRadius: '50%',
+                  background: c,
+                  border: avatarColor === c ? '2px solid var(--text)' : '2px solid transparent',
+                  cursor: 'pointer',
+                  outline: avatarColor === c ? '2px solid var(--surface)' : 'none',
+                  outlineOffset: -3,
+                }}
+              />
+            ))}
+          </div>
         </div>
       </div>
 
       <div className="form-grid-2">
         <div className="card">
           <div className="card-header">
-            <div className="card-title">Account Information</div>
-            <span className="badge badge-primary">
-              <ShieldCheck size={13} /> {roleLabel}
-            </span>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 20 }}>
-            <div className="avatar" style={{ width: 54, height: 54, fontSize: 20, background: user.avatarColor || '#2563EB' }}>
-              {user.name?.[0]}
-            </div>
-            <div>
-              <div style={{ fontWeight: 800, fontSize: 17 }}>{user.name}</div>
-              <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>@{user.username} &middot; {teamLabel}</div>
-            </div>
+            <div className="card-title">Personal Details</div>
+            <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>@{user.username}</span>
           </div>
 
           <form onSubmit={handleSave}>
             <div className="field-group">
               <label className="field-label">Full Name</label>
-              <input value={name} onChange={e => setName(e.target.value)} />
+              <input value={name} onChange={e => setName(e.target.value)} placeholder="Your full name" />
             </div>
             <div className="field-group">
               <label className="field-label">Email Address</label>
-              <input type="email" value={email} onChange={e => setEmail(e.target.value)} />
+              <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@company.com" />
             </div>
             <div className="field-group">
               <label className="field-label">Job Title</label>
-              <input value={title} onChange={e => setTitle(e.target.value)} />
+              <input value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Call Auditor" />
             </div>
             <button type="submit" className="btn btn-primary" disabled={saving}>
               <Save size={15} /> {saving ? 'Saving...' : 'Save Changes'}
@@ -132,57 +173,38 @@ export default function ProfileView() {
 
         <div className="card">
           <div className="card-header">
-            <div className="card-title">Workspace &amp; Security</div>
-            <span className="badge badge-done">Active</span>
+            <div className="card-title"><KeyRound size={17} /> Password &amp; Security</div>
+            <button
+              type="button"
+              className="btn btn-ghost btn-xs"
+              onClick={() => setShowPasswords(v => !v)}
+            >
+              {showPasswords ? <><EyeOff size={13} /> Hide</> : <><Eye size={13} /> Show</>}
+            </button>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12, marginBottom: 22, padding: 14, borderRadius: 10, background: 'var(--surface-subtle)', border: '1px solid var(--border-light)' }}>
-            <div>
-              <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Username</div>
-              <div style={{ fontSize: 13.5, fontWeight: 700, marginTop: 2 }}>@{user.username}</div>
+          <form onSubmit={handleChangePassword}>
+            <div className="field-group">
+              <label className="field-label">Current Password</label>
+              <input type={showPasswords ? 'text' : 'password'} value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} placeholder="Enter current password" />
             </div>
-            <div>
-              <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Role</div>
-              <div style={{ fontSize: 13.5, fontWeight: 700, marginTop: 2 }}>{roleLabel}</div>
-            </div>
-            <div style={{ gridColumn: '1 / -1' }}>
-              <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Assigned Team{userTeams.length > 1 ? 's' : ''}</div>
-              <div style={{ fontSize: 13.5, fontWeight: 700, marginTop: 2 }}>{teamLabel}</div>
-            </div>
-          </div>
-
-          <div style={{ borderTop: '1px solid var(--border-light)', paddingTop: 18 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <div style={{ fontWeight: 700, fontSize: 14, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <KeyRound size={15} /> Change Password
-              </div>
-              <button
-                type="button"
-                className="btn btn-ghost btn-xs"
-                onClick={() => setShowPasswords(v => !v)}
-              >
-                {showPasswords ? <><EyeOff size={13} /> Hide</> : <><Eye size={13} /> Show</>}
-              </button>
-            </div>
-            <form onSubmit={handleChangePassword}>
+            <div className="form-grid-2">
               <div className="field-group">
-                <label className="field-label">Current Password</label>
-                <input type={showPasswords ? 'text' : 'password'} value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} placeholder="Enter current password" />
+                <label className="field-label">New Password</label>
+                <input type={showPasswords ? 'text' : 'password'} minLength={6} value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="Min 6 characters" />
               </div>
-              <div className="form-grid-2">
-                <div className="field-group">
-                  <label className="field-label">New Password</label>
-                  <input type={showPasswords ? 'text' : 'password'} minLength={6} value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="Min 6 characters" />
-                </div>
-                <div className="field-group">
-                  <label className="field-label">Confirm Password</label>
-                  <input type={showPasswords ? 'text' : 'password'} minLength={6} value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="Re-enter new password" />
-                </div>
+              <div className="field-group">
+                <label className="field-label">Confirm Password</label>
+                <input type={showPasswords ? 'text' : 'password'} minLength={6} value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="Re-enter new password" />
               </div>
-              <button type="submit" className="btn btn-primary btn-sm" disabled={changingPwd}>
-                <KeyRound size={14} /> {changingPwd ? 'Updating...' : 'Update Password'}
-              </button>
-            </form>
+            </div>
+            <button type="submit" className="btn btn-primary" disabled={changingPwd}>
+              <KeyRound size={15} /> {changingPwd ? 'Updating...' : 'Update Password'}
+            </button>
+          </form>
+
+          <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid var(--border-light)', fontSize: 12.5, color: 'var(--text-muted)' }}>
+            Role and team assignments are managed by your organization administrator.
           </div>
         </div>
       </div>

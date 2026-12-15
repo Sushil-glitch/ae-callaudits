@@ -315,6 +315,7 @@ router.patch('/profile', requireAuth, validate(z.object({
   name: z.string().min(2).max(100),
   email: z.string().email().max(160).optional(),
   title: z.string().max(100).optional(),
+  avatarColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
 })), async (req, res) => {
   try {
     const nextEmail = req.body.email ? req.body.email.trim().toLowerCase() : undefined
@@ -333,6 +334,7 @@ router.patch('/profile', requireAuth, validate(z.object({
         name: req.body.name.trim(),
         ...(nextEmail ? { email: nextEmail } : {}),
         ...(req.body.title !== undefined ? { title: req.body.title.trim() } : {}),
+        ...(req.body.avatarColor ? { avatarColor: req.body.avatarColor } : {}),
       },
       include: {
         role: true,
