@@ -303,9 +303,12 @@ export function DataProvider({ children }) {
     void syncFromApi()
   }, [syncFromApi])
 
-  const updateTaskStatus = useCallback(async (taskId, status) => {
+  const updateTaskStatus = useCallback(async (taskId, status, comment = '') => {
     setStore(prev => ({ ...prev, tasks: prev.tasks.map(t => t.id === taskId ? { ...t, status } : t) }))
-    await apiFetch(`/tasks/${taskId}/status`, { method: 'PATCH', body: JSON.stringify({ status }) })
+    await apiFetch(`/tasks/${taskId}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status, ...(comment?.trim() ? { comment: comment.trim() } : {}) }),
+    })
     void syncFromApi()
   }, [syncFromApi])
 

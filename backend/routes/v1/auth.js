@@ -344,4 +344,21 @@ router.patch('/profile', requireAuth, validate(z.object({
   }
 })
 
+router.post('/change-password', requireAuth, validate(z.object({
+  currentPassword: z.string().min(1),
+  newPassword: z.string().min(6).max(100),
+})), async (req, res) => {
+  try {
+    const user = await prisma.user.findUnique({ where: { id: req.user.id }, select: { id: true, passwordHash: true } })
+    if (!user) return res.status(404).json({ error: 'User not found' })
+    const valid = await bcrypt.compare(req.body.currentPassword, user.passwordHash)
+    if (!valid) return res.status(400).json({ error: 'Current password is incorrect' })
+    const passwordHash = await bcrypt.hash(req.body.newPassword, 10)
+    await prisma.user.update({ where: { id: user.id }, data: { passwordHash } })
+    res.json({ success: true })
+  } catch {
+    res.status(500).json({ error: 'Failed to change password' })
+  }
+})
+
 module.exports = router

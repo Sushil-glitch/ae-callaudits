@@ -10,6 +10,7 @@ export default function EmployeeTasks() {
   const { getStore, updateTaskStatus } = useData()
   const { addToast } = useToast()
   const [filter, setFilter] = useState('All')
+  const [notes, setNotes] = useState({})
   const [files, setFiles] = useState([])
   const [uploading, setUploading] = useState(false)
 
@@ -87,7 +88,9 @@ export default function EmployeeTasks() {
 
   async function handleStatus(taskId, nextStatus) {
     try {
-      await updateTaskStatus(taskId, nextStatus)
+      const comment = (notes[taskId] || '').trim()
+      await updateTaskStatus(taskId, nextStatus, comment)
+      if (comment) setNotes(prev => ({ ...prev, [taskId]: '' }))
       addToast(nextStatus === 'Completed' ? 'Task marked as Completed — Done!' : `Task updated to ${nextStatus}.`, 'success')
     } catch (err) {
       addToast(err.message || 'Failed to update task status.', 'error')
@@ -122,25 +125,39 @@ export default function EmployeeTasks() {
               <tr><th>Task</th><th>Priority</th><th>Due Date</th><th>Status</th><th>Update</th></tr>
             </thead>
             <tbody>
-              {myTasks.map(t => (
+              {myTasks.map(t => {
+                const latestNote = Array.isArray(t.updates) && t.updates.length > 0 ? t.updates[t.updates.length - 1]?.comment : null
+                return (
                 <tr key={t.id}>
-                  <td style={{ fontWeight: 600 }}>{t.title}</td>
+                  <td>
+                    <div style={{ fontWeight: 600 }}>{t.title}</div>
+                    {latestNote && <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>Note: {latestNote}</div>}
+                  </td>
                   <td><span className={`badge ${t.priority === 'High' ? 'badge-missed' : 'badge-warning'}`}>{t.priority}</span></td>
                   <td>{t.dueDate}</td>
                   <td><span className={`badge ${t.status === 'Completed' ? 'badge-done' : t.status === 'In Progress' ? 'badge-primary' : 'badge-pending'}`}>{t.status}</span></td>
                   <td>
-                    <select
-                      style={{ width: 'auto', padding: '5px 10px', fontSize: 12.5 }}
-                      value={t.status}
-                      onChange={e => handleStatus(t.id, e.target.value)}
-                    >
-                      <option value="Pending">Pending</option>
-                      <option value="In Progress">In Progress</option>
-                      <option value="Completed">Completed</option>
-                    </select>
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                      <input
+                        style={{ width: 140, padding: '5px 8px', fontSize: 12 }}
+                        placeholder="Work note..."
+                        value={notes[t.id] || ''}
+                        onChange={e => setNotes(prev => ({ ...prev, [t.id]: e.target.value }))}
+                      />
+                      <select
+                        style={{ width: 'auto', padding: '5px 10px', fontSize: 12.5 }}
+                        value={t.status}
+                        onChange={e => handleStatus(t.id, e.target.value)}
+                      >
+                        <option value="Pending">Pending</option>
+                        <option value="In Progress">In Progress</option>
+                        <option value="Completed">Completed</option>
+                      </select>
+                    </div>
                   </td>
                 </tr>
-              ))}
+                )
+              })}
             </tbody>
           </table>
         </div>

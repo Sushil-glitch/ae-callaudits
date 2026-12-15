@@ -1,11 +1,14 @@
 import { useState } from 'react'
-import { History, Search } from 'lucide-react'
+import { History, Search, Download } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useData } from '../../context/DataContext'
+import { useToast } from '../../context/ToastContext'
+import { exportCsv, getDateOffset } from '../../services/mockStore'
 
 export default function AuditHistory() {
   const { user } = useAuth()
   const { getStore } = useData()
+  const { addToast } = useToast()
   const store = getStore()
 
   const [statusFilter, setStatusFilter] = useState('all')
@@ -44,6 +47,26 @@ export default function AuditHistory() {
       return cmp !== 0 ? cmp : (sortOrder === 'desc' ? b.slotOrder - a.slotOrder : a.slotOrder - b.slotOrder)
     })
 
+  function handleExportCsv() {
+    if (filtered.length === 0) {
+      addToast('No audit records to export.', 'warning')
+      return
+    }
+    exportCsv(`audit-history-${getDateOffset(0)}.csv`, filtered.map(r => ({
+      Date: r.date,
+      Slot: r.slotLabel,
+      Status: r.status,
+      Calls: r.calls,
+      Answered: r.answered,
+      Converted: r.converted,
+      SalesPoints: r.salesPoints,
+      MissedApproval: r.status === 'missed' ? (r.missApproved === true ? 'Approved' : r.missApproved === false ? 'Rejected' : 'Pending') : '',
+      MissedReason: r.missReason || '',
+      UpdatedAt: r.at,
+    })))
+    addToast('Audit history CSV exported.', 'success')
+  }
+
   return (
     <div className="page">
       <div className="page-header">
@@ -51,6 +74,9 @@ export default function AuditHistory() {
           <div className="page-title"><History size={24} /> Audit History</div>
           <div className="page-subtitle">Filter and review your past and current slot submissions</div>
         </div>
+        <button type="button" className="btn btn-outline btn-sm" onClick={handleExportCsv}>
+          <Download size={14} /> Export CSV
+        </button>
       </div>
 
       <div className="filter-bar">

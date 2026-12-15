@@ -1,12 +1,15 @@
+import { useState } from 'react'
 import { BarChart3, Phone, CheckCircle, Target, Award } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useData } from '../../context/DataContext'
 import MetricCard from '../../components/MetricCard'
 import { calcPercentage } from '../../utils/helpers'
+import { getDateOffset } from '../../services/mockStore'
 
 export default function EmployeeAnalytics() {
   const { user } = useAuth()
   const { getStore } = useData()
+  const [range, setRange] = useState('all')
   const store = getStore()
 
   const byDate = new Map()
@@ -39,7 +42,10 @@ export default function EmployeeAnalytics() {
     }
   })
 
-  const dailyStats = Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date))
+  const minDate = range === '7d' ? getDateOffset(-6) : range === '30d' ? getDateOffset(-29) : null
+  const dailyStats = Array.from(byDate.values())
+    .filter(d => !minDate || d.date >= minDate)
+    .sort((a, b) => a.date.localeCompare(b.date))
 
   const totals = dailyStats.reduce((acc, d) => ({
     calls: acc.calls + d.calls,
@@ -60,12 +66,31 @@ export default function EmployeeAnalytics() {
           <div className="page-title"><BarChart3 size={24} /> Personal Analytics</div>
           <div className="page-subtitle">Cumulative performance vs organization KPI benchmarks</div>
         </div>
+        <select style={{ width: 'auto' }} value={range} onChange={e => setRange(e.target.value)}>
+          <option value="all">All Time</option>
+          <option value="30d">Last 30 Days</option>
+          <option value="7d">Last 7 Days</option>
+        </select>
       </div>
 
       <div className="metrics">
         <MetricCard label="Lifetime Calls" value={totals.calls} sub={`${activeDays} active days`} icon={Phone} bgColor="var(--primary-subtle)" fgColor="var(--primary)" />
-        <MetricCard label="Pick Rate" value={`${pickRate}%`} sub={`Target: ${store.config.minPickRate}%`} icon={CheckCircle} bgColor="var(--green-subtle)" fgColor="var(--green)" />
-        <MetricCard label="Conversion Rate" value={`${convRate}%`} sub={`Target: ${store.config.minConversionRate}%`} icon={Target} bgColor="var(--purple-subtle)" fgColor="var(--purple)" />
+        <MetricCard
+          label="Pick Rate"
+          value={`${pickRate}%`}
+          sub={`Target: ${store.config.minPickRate}% (${pickRate >= store.config.minPickRate ? 'On Target' : 'Below Target'})`}
+          icon={CheckCircle}
+          bgColor="var(--green-subtle)"
+          fgColor="var(--green)"
+        />
+        <MetricCard
+          label="Conversion Rate"
+          value={`${convRate}%`}
+          sub={`Target: ${store.config.minConversionRate}% (${convRate >= store.config.minConversionRate ? 'On Target' : 'Below Target'})`}
+          icon={Target}
+          bgColor="var(--purple-subtle)"
+          fgColor="var(--purple)"
+        />
         <MetricCard label="Sales Points" value={totals.sales} sub="Total earned" icon={Award} bgColor="var(--amber-subtle)" fgColor="var(--amber)" />
       </div>
 

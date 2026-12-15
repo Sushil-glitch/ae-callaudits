@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
-import { Clock, Send, AlertTriangle, CheckCircle, XCircle } from 'lucide-react'
+import { Clock, Send, AlertTriangle, CheckCircle, XCircle, Database } from 'lucide-react'
 
-export default function SlotCard({ slot, slotData, onSubmit, onMiss, isNextUp = false, userId = '', date = '' }) {
+export default function SlotCard({ slot, slotData, onSubmit, onMiss, isNextUp = false, userId = '', date = '', wbDefaults = null }) {
   const draftKey = `af_draft_${userId || 'anon'}_${date || 'today'}_${slot.id}`
   const [form, setForm] = useState(() => {
     try {
@@ -159,6 +159,22 @@ export default function SlotCard({ slot, slotData, onSubmit, onMiss, isNextUp = 
           <button className="btn btn-outline btn-sm" onClick={() => onMiss(slot.id)}>
             <AlertTriangle size={14} /> Mark Missed
           </button>
+          {wbDefaults && Number(wbDefaults.totalCalls) > 0 && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              style={{ marginLeft: 'auto', color: 'var(--primary)' }}
+              onClick={() => setForm(prev => ({
+                ...prev,
+                totalCalls: String(wbDefaults.totalCalls ?? 0),
+                answered: String(wbDefaults.answered ?? 0),
+                converted: String(wbDefaults.converted ?? 0),
+                unanswered: String(wbDefaults.unanswered ?? 0),
+              }))}
+            >
+              <Database size={13} /> Fill from WorkBook
+            </button>
+          )}
         </div>
       )}
     </div>

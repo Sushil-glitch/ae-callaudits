@@ -40,7 +40,14 @@ export default function EmployeeDashboard() {
   })
 
   const myWbSp = store.myWorkbook?.salepoint || null
+  const myWbReport = store.myWorkbook?.report || null
   const wbCalls = Number(myWbSp?.totalAttempted || myWbSp?.cumulative?.totalSinceMorning || 0)
+  const wbSlotDefaults = wbCalls > 0 ? {
+    totalCalls: wbCalls,
+    answered: Number(myWbSp?.cumulative?.totalSinceMorning || 0),
+    converted: Number(myWbSp?.convertedCount || 0),
+    unanswered: Number(myWbSp?.notPicked || 0),
+  } : null
   const fromWorkbook = totalCalls === 0 && wbCalls > 0
   if (fromWorkbook) {
     totalCalls = wbCalls
@@ -142,9 +149,16 @@ export default function EmployeeDashboard() {
         <div className="card" style={{ marginBottom: 24 }}>
           <div className="card-header">
             <div className="card-title"><Database size={17} /> WorkBook Live Sync (SalePoint)</div>
-            <span className="badge badge-info">
-              {myWbSp.lastCallAt ? `Last call ${new Date(myWbSp.lastCallAt).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}` : 'Synced'}
-            </span>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              {myWbReport?.status && (
+                <span className={`badge ${myWbReport.status === 'NOT_SUBMITTED' ? 'badge-warning' : 'badge-done'}`}>
+                  EOD: {myWbReport.status === 'NOT_SUBMITTED' ? 'Not Submitted' : myWbReport.status}
+                </span>
+              )}
+              <span className="badge badge-info">
+                {myWbSp.lastCallAt ? `Last call ${new Date(myWbSp.lastCallAt).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}` : 'Synced'}
+              </span>
+            </div>
           </div>
           <div className="slot-data">
             <div className="slot-datum">
@@ -232,6 +246,7 @@ export default function EmployeeDashboard() {
             slot={slot}
             userId={user.id}
             date={today}
+            wbDefaults={wbSlotDefaults}
             isNextUp={slot.id === nextUpSlot}
             slotData={empAudit.slots[slot.id] || { status: 'pending', data: {}, missReason: '', missApproved: null }}
             onSubmit={handleSubmitSlot}
