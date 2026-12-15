@@ -72,9 +72,13 @@ export default function EmployeeTasks() {
     .filter(t => t.assigneeId === user.id)
     .filter(t => filter === 'All' || t.status === filter)
 
-  function handleStatus(taskId, nextStatus) {
-    updateTaskStatus(taskId, nextStatus)
-    addToast(`Task updated to ${nextStatus}.`, 'success')
+  async function handleStatus(taskId, nextStatus) {
+    try {
+      await updateTaskStatus(taskId, nextStatus)
+      addToast(nextStatus === 'Completed' ? 'Task marked as Completed — Done!' : `Task updated to ${nextStatus}.`, 'success')
+    } catch (err) {
+      addToast(err.message || 'Failed to update task status.', 'error')
+    }
   }
 
   return (

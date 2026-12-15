@@ -12,9 +12,22 @@ export default function NotificationsView() {
   const myNotifs = store.notifications.filter(n => n.userId === user.id)
   const unreadCount = myNotifs.filter(n => !n.read).length
 
-  function handleMarkAll() {
-    markAllNotificationsRead(user.id)
-    addToast('All notifications marked as read.', 'success')
+  async function handleMarkAll() {
+    try {
+      await markAllNotificationsRead(user.id)
+      addToast('All notifications marked as read.', 'success')
+    } catch (err) {
+      addToast(err.message || 'Failed to mark notifications read.', 'error')
+    }
+  }
+
+  async function handleMarkOne(id) {
+    try {
+      await markNotificationRead(id)
+      addToast('Notification marked as read.', 'success')
+    } catch (err) {
+      addToast(err.message || 'Failed to mark notification read.', 'error')
+    }
   }
 
   return (
@@ -60,10 +73,12 @@ export default function NotificationsView() {
                 <div style={{ fontSize: 13.5, color: 'var(--text-secondary)', marginTop: 3 }}>{n.message}</div>
                 <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 4 }}>{n.at}</div>
               </div>
-              {!n.read && (
-                <button className="btn btn-outline btn-xs" onClick={() => markNotificationRead(n.id)}>
+              {!n.read ? (
+                <button className="btn btn-outline btn-xs" onClick={() => handleMarkOne(n.id)}>
                   Mark Read
                 </button>
+              ) : (
+                <span className="badge badge-done" style={{ fontSize: 11 }}>Read</span>
               )}
             </div>
           ))}

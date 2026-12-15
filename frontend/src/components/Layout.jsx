@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useData } from '../context/DataContext'
+import { useToast } from '../context/ToastContext'
 
 const NAV_BY_ROLE = {
   employee: [
@@ -57,6 +58,7 @@ const EMPLOYEE_MOBILE_TABS = [
 export default function Layout({ children }) {
   const { user, logout } = useAuth()
   const { getStore, getPendingApprovals, markNotificationRead, markAllNotificationsRead } = useData()
+  const { addToast } = useToast()
   const navigate = useNavigate()
 
   const [sidebarOpen, setSidebarOpen] = useState(false)
@@ -210,7 +212,18 @@ export default function Layout({ children }) {
                     <strong style={{ fontSize: 13.5 }}>Notifications ({unreadNotifs})</strong>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                       {unreadNotifs > 0 && (
-                        <button type="button" className="btn btn-ghost btn-xs" onClick={() => markAllNotificationsRead(user.id)}>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-xs"
+                          onClick={async () => {
+                            try {
+                              await markAllNotificationsRead(user.id)
+                              addToast('All notifications marked as read.', 'success')
+                            } catch {
+                              addToast('Failed to mark notifications read.', 'error')
+                            }
+                          }}
+                        >
                           Mark all read
                         </button>
                       )}
@@ -231,10 +244,15 @@ export default function Layout({ children }) {
                       <div style={{ padding: 20, textAlign: 'center', fontSize: 13, color: 'var(--text-muted)' }}>
                         No notifications yet.
                       </div>
-                    ) : myNotifs.slice(0, 6).map(n => (
+                    ) : myNotifs.slice(0, 8).map(n => (
                       <div
                         key={n.id}
-                        onClick={() => markNotificationRead(n.id)}
+                        onClick={async () => {
+                          if (!n.read) {
+                            await markNotificationRead(n.id).catch(() => {})
+                            addToast('Marked as read.', 'success')
+                          }
+                        }}
                         style={{
                           padding: '10px 14px',
                           borderBottom: '1px solid var(--border-light)',
@@ -242,14 +260,21 @@ export default function Layout({ children }) {
                           background: n.read ? 'transparent' : 'var(--primary-subtle)',
                         }}
                       >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, fontWeight: 700 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, fontWeight: 700, gap: 8 }}>
                           <span>{n.title}</span>
-                          <span style={{ color: 'var(--text-muted)', fontWeight: 500 }}>{n.at}</span>
+                          <span style={{ color: 'var(--text-muted)', fontWeight: 500, whiteSpace: 'nowrap' }}>{n.at}</span>
                         </div>
                         <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>{n.message}</div>
                       </div>
                     ))}
                   </div>
+                  {user.role === 'employee' && (
+                    <div style={{ padding: '8px 14px', borderTop: '1px solid var(--border-light)', textAlign: 'center' }}>
+                      <Link to="/employee/notifications" onClick={() => setNotifOpen(false)} style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--primary)' }}>
+                        View all notifications &rarr;
+                      </Link>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
