@@ -258,8 +258,11 @@ export function DataProvider({ children }) {
     }
   }, [syncFromApi])
 
-  const approveMiss = useCallback(async (approvalId, approved) => {
-    await apiFetch(`/approvals/${approvalId}/review`, { method: 'POST', body: JSON.stringify({ approved }) })
+  const approveMiss = useCallback(async (approvalId, approved, reviewNote = '') => {
+    await apiFetch(`/approvals/${approvalId}/review`, {
+      method: 'POST',
+      body: JSON.stringify({ approved, ...(reviewNote?.trim() ? { reviewNote: reviewNote.trim() } : {}) }),
+    })
     setStore(prev => ({ ...prev, approvals: prev.approvals.filter(a => a.id !== approvalId) }))
     void syncFromApi()
   }, [syncFromApi])
@@ -383,6 +386,14 @@ export function DataProvider({ children }) {
       notifications: prev.notifications.map(n => ({ ...n, read: true, readAt: n.readAt || now })),
     }))
     await apiFetch('/notifications/read-all', { method: 'POST' })
+  }, [])
+
+  const clearReadNotifications = useCallback(async () => {
+    setStore(prev => ({
+      ...prev,
+      notifications: prev.notifications.filter(n => !n.read),
+    }))
+    await apiFetch('/notifications/clear-read', { method: 'DELETE' })
   }, [])
 
   const postAnnouncement = useCallback(async (_authorId, title, body, audience) => {
@@ -550,7 +561,7 @@ export function DataProvider({ children }) {
       addFollowup, completeFollowup, deleteFollowup,
       assignTask, updateTaskStatus, deleteTask,
       escalateEmployee, triggerAlert, resolveEscalation,
-      markNotificationRead, markAllNotificationsRead, postAnnouncement, deleteAnnouncement,
+      markNotificationRead, markAllNotificationsRead, clearReadNotifications, postAnnouncement, deleteAnnouncement,
       createUser, updateUser, createInvite, createTeam, updateConfig, toggleAutomation, resyncWorkbook, syncWorkbookAll,
       getTeamSummary, getPendingApprovals,
     }}>

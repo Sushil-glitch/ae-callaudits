@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react'
-import { ClipboardList, Check, X, Search, Clock, Phone, ChevronRight } from 'lucide-react'
+import { ClipboardList, Check, X, Search, Clock, Phone, ChevronRight, Zap, ArrowUp } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { useData } from '../../context/DataContext'
 import { useToast } from '../../context/ToastContext'
@@ -8,7 +8,7 @@ import FilterSelect from '../../components/FilterSelect'
 
 export default function ManagerAudits() {
   const { user } = useAuth()
-  const { getStore, getTeamSummary, reviewCorrection } = useData()
+  const { getStore, getTeamSummary, reviewCorrection, triggerAlert, escalateEmployee } = useData()
   const { addToast } = useToast()
   const store = getStore()
 
@@ -233,7 +233,37 @@ export default function ManagerAudits() {
               })}
             </div>
 
-            <div className="modal-foot">
+            <div className="modal-foot" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={async () => {
+                    try {
+                      await triggerAlert(selectedEmp.userId, user.name)
+                      addToast(`Reminder notification sent to ${selectedEmp.name}.`, 'info')
+                    } catch (err) {
+                      addToast(err.message || 'Failed to send reminder.', 'error')
+                    }
+                  }}
+                >
+                  <Zap size={14} /> Trigger Alert
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-red btn-sm"
+                  onClick={async () => {
+                    try {
+                      await escalateEmployee(selectedEmp.userId, user.name, `Escalated from Audit Monitoring (${dateFilter})`)
+                      addToast(`Escalation submitted to Super Admin for ${selectedEmp.name}.`, 'info')
+                    } catch (err) {
+                      addToast(err.message || 'Failed to escalate.', 'error')
+                    }
+                  }}
+                >
+                  <ArrowUp size={14} /> Escalate
+                </button>
+              </div>
               <button type="button" className="btn btn-outline btn-sm" onClick={() => setSelectedEmpId(null)}>Close</button>
             </div>
           </div>

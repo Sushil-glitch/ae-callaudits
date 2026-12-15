@@ -1,7 +1,9 @@
-import { BarChart3, Download } from 'lucide-react'
+import { useState } from 'react'
+import { BarChart3, Download, Printer } from 'lucide-react'
 import { useData } from '../../context/DataContext'
 import { useToast } from '../../context/ToastContext'
 import PerformanceChart from '../../components/PerformanceChart'
+import FilterSelect from '../../components/FilterSelect'
 import { calcPercentage } from '../../utils/helpers'
 import { exportCsv, getDateOffset } from '../../services/mockStore'
 
@@ -9,7 +11,11 @@ export default function ManagerAnalytics() {
   const { getStore, getTeamSummary } = useData()
   const { addToast } = useToast()
   const store = getStore()
-  const summary = getTeamSummary()
+  const [teamFilter, setTeamFilter] = useState('ALL')
+  const allSummary = getTeamSummary()
+  const summary = teamFilter === 'ALL'
+    ? allSummary
+    : allSummary.filter(s => (s.teams || []).some(t => t.id === teamFilter))
 
   function handleExport() {
     const rows = summary.map(s => ({
@@ -34,9 +40,23 @@ export default function ManagerAnalytics() {
           <div className="page-title"><BarChart3 size={24} /> Team Analytics &amp; Reports</div>
           <div className="page-subtitle">KPI benchmarks: Min Pick Rate {store.config.minPickRate}% &middot; Min Conversion {store.config.minConversionRate}%</div>
         </div>
-        <button className="btn btn-primary btn-sm" onClick={handleExport}>
-          <Download size={15} /> Export Team CSV
-        </button>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <FilterSelect
+            ariaLabel="Filter analytics by team"
+            value={teamFilter}
+            onChange={setTeamFilter}
+            options={[
+              { value: 'ALL', label: `All Teams (${store.teams.length})` },
+              ...store.teams.map(t => ({ value: t.id, label: t.name })),
+            ]}
+          />
+          <button className="btn btn-primary btn-sm" onClick={handleExport}>
+            <Download size={15} /> Export Team CSV
+          </button>
+          <button className="btn btn-outline btn-sm" onClick={() => window.print()}>
+            <Printer size={15} /> Print / PDF
+          </button>
+        </div>
       </div>
 
       <PerformanceChart summaries={summary} />

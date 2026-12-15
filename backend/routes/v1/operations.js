@@ -338,6 +338,11 @@ notificationsRouter.post('/read-all', requireAuth, async (req, res) => {
   res.json({ success: true })
 })
 
+notificationsRouter.delete('/clear-read', requireAuth, async (req, res) => {
+  const result = await prisma.notification.deleteMany({ where: { userId: req.user.id, readAt: { not: null } } })
+  res.json({ success: true, deletedCount: result.count })
+})
+
 notificationsRouter.post('/trigger', requireAuth, requireRole('MANAGER', 'SUPER_ADMIN'), validate(z.object({
   userId: z.string().uuid(),
   title: z.string().min(2).max(120).optional(),
