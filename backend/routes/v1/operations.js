@@ -326,13 +326,44 @@ escalationsRouter.post('/:id/resolve', requireAuth, requireRole('SUPER_ADMIN'), 
   let mailResult = { sent: false, reason: 'Employee has no email' }
   if (escalation.user?.email) {
     const mgrEmail = escalation.escalatedBy?.email
+    const escText = [
+      `Hello ${escalation.user.name},`,
+      '',
+      'An escalation has been raised against you and has been reviewed and marked by Thejas.',
+      '',
+      `Reason: ${escalation.reason}`,
+      '',
+      'Note: For any queries or clarification, please contact:',
+      'Thejas',
+      'Contact: 9964063388',
+      '',
+      'Please connect with your manager to address this matter promptly.',
+      '',
+      'Regards,',
+      'Audit Team',
+    ].join('\n')
+    const safeReason = String(escalation.reason || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    const safeEmpName = String(escalation.user.name || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    const escHtml = `
+      <div style="font-family: Arial, sans-serif; color: #1e293b; line-height: 1.6;">
+        <p>Hello ${safeEmpName},</p>
+        <p>An escalation has been raised against you and has been reviewed and marked by Thejas.</p>
+        <p><strong>Reason:</strong> ${safeReason}</p>
+        <p><strong>Note:</strong> For any queries or clarification, please contact:<br/>
+        <strong>Thejas</strong><br/>
+        Contact: 9964063388</p>
+        <p>Please connect with your manager to address this matter promptly.</p>
+        <p>Regards,<br/><strong>Audit Team</strong></p>
+      </div>
+    `.trim()
     mailResult = await sendMail({
       to: escalation.user.email,
       cc: mgrEmail && mgrEmail !== escalation.user.email ? mgrEmail : undefined,
-      fromName: escalation.escalatedBy?.name || 'Manager',
+      fromName: escalation.escalatedBy?.name || 'Thejas',
       replyTo: mgrEmail || undefined,
       subject: 'AuditFlow — Performance Escalation Notice',
-      text: `Hello ${escalation.user.name},\n\nAn escalation raised by your Manager (${escalation.escalatedBy?.name || 'Manager'}) has been reviewed and approved by Super Admin (${req.user.name}).\n\nReason: ${escalation.reason}\nNote: ${escalation.resolutionNote}\n\nPlease connect with your manager to address this promptly.\n\nRegards,\n${escalation.escalatedBy?.name || 'AuditFlow Manager'}`,
+      text: escText,
+      html: escHtml,
     })
   }
   res.json({ escalation, mailResult })
