@@ -106,7 +106,7 @@ async function sendViaHttpsProvider({ to, cc, subject, text, html, fromName, rep
 async function sendMail({ to, cc, subject, text, html, fromName, replyTo }) {
   const smtpAddr = process.env.SMTP_USER || 'hr@auditflow.local'
   const from = fromName
-    ? `${fromName} (via AuditFlow) <${smtpAddr}>`
+    ? `${fromName} <${smtpAddr}>`
     : (process.env.SMTP_FROM || `AuditFlow <${smtpAddr}>`)
 
   let httpsError = null
