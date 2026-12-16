@@ -171,8 +171,13 @@ workbookRouter.get('/synced', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER')
     const date = (req.query.date || getIstDateString()).slice(0, 10)
     let snapshot = await prisma.workbookSyncSnapshot.findUnique({ where: { syncDate: date } })
     if (!snapshot && getEffectiveProvider() === 'external') {
-      const result = await syncAllFromWorkbook(date, req.user.name, req.app.get('io'))
-      snapshot = result.snapshot
+      try {
+        const result = await syncAllFromWorkbook(date, req.user.name, req.app.get('io'))
+        snapshot = result.snapshot
+      } catch (syncErr) {
+        const latest = await prisma.workbookSyncSnapshot.findFirst({ orderBy: { syncDate: 'desc' } })
+        return res.json({ date, snapshot: latest || null, stale: true, warning: syncErr.message })
+      }
     }
     res.json({ date, snapshot: snapshot || null })
   } catch (err) {
