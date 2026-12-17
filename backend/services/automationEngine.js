@@ -70,7 +70,7 @@ async function runAutomationTick(io = null) {
         await processPendingOutbox(io)
         if (getEffectiveProvider() === 'external') {
           const existing = await prisma.workbookSyncSnapshot.findUnique({ where: { syncDate: todayIst }, select: { syncedAt: true } })
-          const staleMs = 3 * 60 * 1000
+          const staleMs = 5 * 60 * 1000
           if (!existing || Date.now() - new Date(existing.syncedAt).getTime() > staleMs) {
             await syncAllFromWorkbook(todayIst, 'Automation Scheduler', io)
           }
@@ -136,7 +136,7 @@ function startAutomationScheduler(io = null) {
   if (!intervalHandle) {
     intervalHandle = setInterval(() => {
       runAutomationTick(io).catch(err => console.error('[Automation] Tick error:', err.message))
-    }, 60 * 1000)
+    }, 5 * 60 * 1000)
   }
 }
 
