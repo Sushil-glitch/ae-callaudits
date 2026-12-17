@@ -186,8 +186,8 @@ workbookRouter.get('/synced', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER')
 })
 
 workbookRouter.post('/sync', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER'), async (req, res) => {
+  const date = (req.body?.date || req.query.date || getIstDateString()).slice(0, 10)
   try {
-    const date = (req.body?.date || req.query.date || getIstDateString()).slice(0, 10)
     const [inbound, outbound] = await Promise.all([
       syncAllFromWorkbook(date, req.user.name, req.app.get('io')),
       processPendingOutbox(req.app.get('io')),
@@ -208,7 +208,14 @@ workbookRouter.post('/sync', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER'),
       outboxProcessed: outbound.processed || 0,
     })
   } catch (err) {
-    res.status(502).json({ error: err.message })
+    const latest = await prisma.workbookSyncSnapshot.findFirst({ orderBy: { syncDate: 'desc' } }).catch(() => null)
+    res.json({
+      success: false,
+      cached: true,
+      warning: err.message,
+      date,
+      snapshot: latest || null,
+    })
   }
 })
 
@@ -218,7 +225,7 @@ workbookRouter.get('/health', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER')
     const health = await adapter.checkHealth()
     res.json(health)
   } catch (err) {
-    res.status(502).json({ ok: false, error: err.message })
+    res.json({ ok: false, provider: getEffectiveProvider(), error: err.message })
   }
 })
 

@@ -93,8 +93,12 @@ export default function ManagerDashboard() {
               setSyncingWb(true)
               try {
                 const r = await syncWorkbookAll()
-                const c = r?.snapshot?.counts || {}
-                addToast(`WorkBook synced: ${c.usersCount ?? 0} users, ${c.teamsCount ?? 0} teams, ${c.salepointTotalCalls ?? 0} calls.`, 'success')
+                if (r?.success === false) {
+                  addToast(`WorkBook server busy (${r.warning || 'unavailable'}) — showing latest cached data.`, 'warning')
+                } else {
+                  const c = r?.snapshot?.counts || {}
+                  addToast(`WorkBook synced: ${c.usersCount ?? 0} users, ${c.teamsCount ?? 0} teams, ${c.salepointTotalCalls ?? 0} calls.`, 'success')
+                }
               } catch (e) {
                 addToast(e.message || 'WorkBook sync failed.', 'error')
               } finally {

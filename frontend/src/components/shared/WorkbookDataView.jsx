@@ -96,11 +96,15 @@ export default function WorkbookDataView() {
     try {
       const res = await syncWorkbookAll(selectedDate)
       if (res?.snapshot) setSnapshot(res.snapshot)
-      const c = res?.snapshot?.counts || {}
-      addToast(
-        `Synced WorkBook (${selectedDate}): ${c.usersCount ?? 0} users, ${c.teamsCount ?? 0} teams, ${c.tasksCount ?? 0} tasks, ${c.salepointTotalCalls ?? 0} calls.`,
-        'success'
-      )
+      if (res?.success === false) {
+        addToast(`WorkBook server busy (${res.warning || 'unavailable'}) — showing latest cached data.`, 'warning')
+      } else {
+        const c = res?.snapshot?.counts || {}
+        addToast(
+          `Synced WorkBook (${selectedDate}): ${c.usersCount ?? 0} users, ${c.teamsCount ?? 0} teams, ${c.tasksCount ?? 0} tasks, ${c.salepointTotalCalls ?? 0} calls.`,
+          'success'
+        )
+      }
     } catch (err) {
       addToast(err.message || 'WorkBook sync failed.', 'error')
     } finally {

@@ -60,8 +60,12 @@ export default function SuperAdminDashboard() {
               setSyncingWb(true)
               try {
                 const r = await syncWorkbookAll()
-                const c = r?.snapshot?.counts || {}
-                addToast(`WorkBook synced: ${c.usersCount ?? 0} users, ${c.teamsCount ?? 0} teams, ${c.tasksCount ?? 0} tasks.`, 'success')
+                if (r?.success === false) {
+                  addToast(`WorkBook server busy (${r.warning || 'unavailable'}) — showing latest cached data.`, 'warning')
+                } else {
+                  const c = r?.snapshot?.counts || {}
+                  addToast(`WorkBook synced: ${c.usersCount ?? 0} users, ${c.teamsCount ?? 0} teams, ${c.tasksCount ?? 0} tasks.`, 'success')
+                }
               } catch (e) {
                 addToast(e.message || 'WorkBook sync failed.', 'error')
               } finally {
