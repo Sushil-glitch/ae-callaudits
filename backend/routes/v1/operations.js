@@ -358,7 +358,6 @@ escalationsRouter.post('/:id/resolve', requireAuth, requireRole('SUPER_ADMIN'), 
     `.trim()
     mailResult = await sendMail({
       to: escalation.user.email,
-      cc: mgrEmail && mgrEmail !== escalation.user.email ? mgrEmail : undefined,
       fromName: escalation.escalatedBy?.name || 'Thejas',
       replyTo: mgrEmail || undefined,
       subject: 'AuditFlow — Performance Escalation Notice',
