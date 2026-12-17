@@ -72,7 +72,7 @@ async function sendViaHttpsProvider({ to, cc, subject, text, html, fromName, rep
         subject,
         text,
         html,
-        fromName: fromName ? `${fromName} (via AuditFlow)` : 'AuditFlow',
+        fromName: fromName || 'AuditFlow',
         replyTo,
       }),
     })
@@ -81,7 +81,7 @@ async function sendViaHttpsProvider({ to, cc, subject, text, html, fromName, rep
   }
 
   if (process.env.RESEND_API_KEY) {
-    const fromHeader = process.env.RESEND_FROM || `${fromName ? `${fromName} (via AuditFlow)` : 'AuditFlow'} <${smtpAddr}>`
+    const fromHeader = process.env.RESEND_FROM || `${fromName || 'AuditFlow'} <${smtpAddr}>`
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.RESEND_API_KEY}` },
