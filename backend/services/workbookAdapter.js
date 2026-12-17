@@ -49,9 +49,9 @@ class ExternalWorkbookAdapter {
         ...(options.headers || {}),
       },
     })
-    if (res.status === 429 && attempt < 1) {
-      const retryAfterSec = Number(res.headers.get('retry-after')) || 2
-      await new Promise(r => setTimeout(r, Math.min(retryAfterSec, 5) * 1000))
+    if ((res.status === 429 || res.status === 503) && attempt < 1) {
+      const retryAfterSec = Number(res.headers.get('retry-after')) || (res.status === 503 ? 3 : 2)
+      await new Promise(r => setTimeout(r, Math.min(retryAfterSec, 4) * 1000))
       return this.request(path, options, attempt + 1)
     }
     const data = await res.json().catch(() => ({}))
@@ -400,15 +400,10 @@ async function syncAllFromWorkbook(dateInput = null, syncedBy = 'System', io = n
     return { snapshot: existing, orgSync: { usersCreated: 0, teamsCreated: 0, membershipsAdded: 0 }, cached: true }
   }
 
-  const settled = await Promise.allSettled([
-    adapter.fetchUsers(),
-    adapter.fetchTeams(),
-    adapter.fetchWorkbooks(),
-    adapter.fetchSalepoint(date),
-    adapter.fetchReports(date, true),
-    adapter.fetchEod(date),
-    adapter.fetchTasks(),
-  ])
+  const batch1 = await Promise.allSettled([adapter.fetchUsers(), adapter.fetchTeams()])
+  const batch2 = await Promise.allSettled([adapter.fetchWorkbooks(), adapter.fetchSalepoint(date), adapter.fetchReports(date, true)])
+  const batch3 = await Promise.allSettled([adapter.fetchEod(date), adapter.fetchTasks()])
+  const settled = [...batch1, ...batch2, ...batch3]
 
   const allFailed = settled.every(r => r.status === 'rejected')
   if (allFailed) {
