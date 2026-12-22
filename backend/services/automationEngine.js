@@ -407,15 +407,9 @@ async function runAutomationTick(io = null) {
       if (nowMin < 20 * 60 || nowMin > 20 * 60 + 25) continue
       await runJobWithLock(rule, `digest_${todayIst}`, async () => {
         const recipientsEnv = (process.env.DAILY_DIGEST_TO || '').split(',').map(s => s.trim()).filter(Boolean)
-        let recipients = recipientsEnv
-        if (recipients.length === 0) {
-          const leaders = await prisma.user.findMany({
-            where: { isActive: true, deletedAt: null, role: { name: { in: ['SUPER_ADMIN', 'MANAGER'] } } },
-            select: { email: true },
-          })
-          recipients = [...new Set(leaders.map(u => u.email).filter(e => e && e.includes('@') && !e.endsWith('.local')))]
-        }
-        if (recipients.length === 0) return
+        const recipients = recipientsEnv.length > 0
+          ? recipientsEnv
+          : ['pavankumar.n@aksharaenterprises.info', 'thejasv.aksharaenterprises@gmail.com']
         const digest = await buildDailyDigestEmail(todayIst)
         let sentCount = 0
         for (const to of recipients) {
