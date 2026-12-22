@@ -458,6 +458,12 @@ async function syncAllFromWorkbook(dateInput = null, syncedBy = 'System', io = n
   const orgSync = await syncWorkbookDirectoryToOrg(realUsers, realTeams)
   const taskSync = await syncWorkbookTasksToOrg(realTasks)
 
+  const salepointAnswered = spRows.reduce((sum, r) => {
+    const att = Number(r.totalAttempted ?? r.cumulative?.totalSinceMorning ?? 0)
+    const picked = r.pickedCount ?? Math.max(0, att - Number(r.notPicked ?? 0))
+    return sum + Number(picked || 0)
+  }, 0)
+
   const counts = {
     provider: 'external',
     usersCount: realUsers.length,
@@ -468,8 +474,9 @@ async function syncAllFromWorkbook(dateInput = null, syncedBy = 'System', io = n
     tasksCount: realTasks.length,
     eodCount: realEod.length,
     reportsSubmitted: repRows.filter(r => r.status && r.status !== 'NOT_SUBMITTED').length,
-    salepointTotalCalls: salepoint.totals?.totalSinceMorning ?? 0,
-    salepointAttempted: salepoint.totals?.totalAttempted ?? 0,
+    salepointTotalCalls: salepoint.totals?.totalAttempted ?? salepoint.totals?.totalSinceMorning ?? 0,
+    salepointAttempted: salepoint.totals?.totalAttempted ?? salepoint.totals?.totalSinceMorning ?? 0,
+    salepointAnswered,
     salepointConverted: salepoint.totals?.convertedCount ?? 0,
     salepointActiveUsers: spRows.filter(r => (r.totalAttempted || 0) > 0 || (r.cumulative?.totalSinceMorning || 0) > 0).length,
     ...orgSync,

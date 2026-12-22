@@ -525,9 +525,9 @@ export function DataProvider({ children }) {
       let fromSalepoint = false
       if (calls === 0 && sp && ((sp.totalAttempted || 0) > 0 || (sp.cumulative?.totalSinceMorning || 0) > 0)) {
         calls = Number(sp.totalAttempted || sp.cumulative?.totalSinceMorning || 0)
-        answered = Number(sp.cumulative?.totalSinceMorning || 0)
-        converted = Number(sp.convertedCount || 0)
         unanswered = Number(sp.notPicked || 0)
+        answered = Number(sp.pickedCount ?? Math.max(0, calls - unanswered))
+        converted = Number(sp.convertedCount || 0)
         fromSalepoint = true
       }
 

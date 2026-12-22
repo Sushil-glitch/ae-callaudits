@@ -132,9 +132,9 @@ workbookRouter.get('/my', requireAuth, async (req, res) => {
         const r = rows.find(row => matchesUser(row.user))
         if (!r) return null
         const calls = Number(r.totalAttempted || r.cumulative?.totalSinceMorning || 0)
-        const answered = Number(r.cumulative?.totalSinceMorning || 0)
-        const converted = Number(r.convertedCount || 0)
         const unanswered = Number(r.notPicked || 0)
+        const answered = Number(r.pickedCount ?? Math.max(0, calls - unanswered))
+        const converted = Number(r.convertedCount || 0)
         return { date: snap.syncDate, calls, answered, converted, unanswered }
       })
       .filter(Boolean)

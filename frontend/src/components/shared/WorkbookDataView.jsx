@@ -18,6 +18,9 @@ function formatSyncAgo(iso) {
 
 export function WorkbookSummaryCard({ targetTo, snapshot }) {
   const wbCounts = snapshot?.counts || {}
+  const spRows = snapshot?.salepoint?.rows || []
+  const answeredTotal = wbCounts.salepointAnswered ?? spRows.reduce((s, r) => s + Number(r.pickedCount ?? Math.max(0, Number(r.totalAttempted || 0) - Number(r.notPicked || 0))), 0)
+  const attemptedTotal = wbCounts.salepointAttempted ?? wbCounts.salepointTotalCalls ?? 0
   const syncAgo = formatSyncAgo(snapshot?.syncedAt)
   return (
     <div className="card" style={{ marginBottom: 24 }}>
@@ -31,7 +34,7 @@ export function WorkbookSummaryCard({ targetTo, snapshot }) {
       <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', fontSize: 13.5 }}>
         <span>Synced Users: <strong className="tabular">{wbCounts.usersCount ?? 0}</strong></span>
         <span>Teams: <strong className="tabular">{wbCounts.teamsCount ?? 0}</strong></span>
-        <span>Salepoint Calls: <strong className="tabular">{wbCounts.salepointTotalCalls ?? 0}</strong> / <span className="tabular">{wbCounts.salepointAttempted ?? 0} attempted</span></span>
+        <span>Salepoint Calls: <strong className="tabular">{attemptedTotal}</strong> attempted / <strong className="tabular">{answeredTotal}</strong> answered</span>
         <span>EOD Reports: <strong className="tabular">{wbCounts.reportsSubmitted ?? 0}</strong></span>
         <span>Tasks: <strong className="tabular">{wbCounts.tasksCount ?? 0}</strong></span>
         <span>Workbooks: <strong className="tabular">{wbCounts.workbooksCount ?? 0}</strong></span>
@@ -266,7 +269,7 @@ export default function WorkbookDataView() {
         r.intervals?.slot1240 ?? 0,
         r.intervals?.slot1640 ?? 0,
         r.intervals?.slot1900 ?? 0,
-        r.cumulative?.totalSinceMorning ?? 0,
+        Number(r.pickedCount ?? Math.max(0, Number(r.totalAttempted || 0) - Number(r.notPicked || 0))),
         r.notPicked ?? 0,
         r.totalAttempted ?? 0,
         `${r.answerRate ?? 0}%`,
@@ -376,7 +379,7 @@ export default function WorkbookDataView() {
         />
         <MetricCard
           label="Salepoint Answered"
-          value={counts.salepointTotalCalls ?? salepoint.totals?.totalSinceMorning ?? 0}
+          value={counts.salepointAnswered ?? spRows.reduce((s, r) => s + Number(r.pickedCount ?? Math.max(0, Number(r.totalAttempted || 0) - Number(r.notPicked || 0))), 0)}
           sub={`${counts.salepointAttempted ?? salepoint.totals?.totalAttempted ?? 0} attempted · ${counts.salepointConverted ?? salepoint.totals?.convertedCount ?? 0} converted`}
           icon={Phone}
           bgColor="var(--success-bg)"
@@ -559,7 +562,7 @@ export default function WorkbookDataView() {
                       <td className="tabular">{r.intervals?.slot1240 ?? 0}</td>
                       <td className="tabular">{r.intervals?.slot1640 ?? 0}</td>
                       <td className="tabular">{r.intervals?.slot1900 ?? 0}</td>
-                      <td className="tabular" style={{ fontWeight: 700 }}>{r.cumulative?.totalSinceMorning ?? 0}</td>
+                      <td className="tabular" style={{ fontWeight: 700 }}>{Number(r.pickedCount ?? Math.max(0, Number(r.totalAttempted || 0) - Number(r.notPicked || 0)))}</td>
                       <td className="tabular">{r.notPicked ?? 0}</td>
                       <td className="tabular" style={{ fontWeight: 700 }}>{r.totalAttempted ?? 0}</td>
                       <td className="tabular">{r.answerRate ?? 0}%</td>

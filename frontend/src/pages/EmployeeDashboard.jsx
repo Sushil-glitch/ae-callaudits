@@ -42,18 +42,20 @@ export default function EmployeeDashboard() {
   const myWbSp = store.myWorkbook?.salepoint || null
   const myWbReport = store.myWorkbook?.report || null
   const wbCalls = Number(myWbSp?.totalAttempted || myWbSp?.cumulative?.totalSinceMorning || 0)
+  const wbUnanswered = Number(myWbSp?.notPicked || 0)
+  const wbAnswered = Number(myWbSp?.pickedCount ?? Math.max(0, wbCalls - wbUnanswered))
   const wbSlotDefaults = wbCalls > 0 ? {
     totalCalls: wbCalls,
-    answered: Number(myWbSp?.cumulative?.totalSinceMorning || 0),
+    answered: wbAnswered,
     converted: Number(myWbSp?.convertedCount || 0),
-    unanswered: Number(myWbSp?.notPicked || 0),
+    unanswered: wbUnanswered,
   } : null
   const fromWorkbook = totalCalls === 0 && wbCalls > 0
   if (fromWorkbook) {
     totalCalls = wbCalls
-    totalAnswered = Number(myWbSp?.cumulative?.totalSinceMorning || 0)
+    totalAnswered = wbAnswered
     totalConverted = Number(myWbSp?.convertedCount || 0)
-    totalUnanswered = Number(myWbSp?.notPicked || 0)
+    totalUnanswered = wbUnanswered
   }
 
   const nextUpSlot = store.config.slots.find(s => empAudit.slots[s.id]?.status === 'pending')?.id
