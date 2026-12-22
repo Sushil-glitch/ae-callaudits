@@ -1,6 +1,6 @@
 const prisma = require('../lib/prisma')
 const { getIstDateString, getIstMinutesOfDay, parseHmToMinutes } = require('../utils/time')
-const { getEffectiveProvider, processPendingOutbox, syncAllFromWorkbook } = require('./workbookAdapter')
+const { getEffectiveProvider, processPendingOutbox, syncAllFromWorkbook, isRealWorkbookEmail } = require('./workbookAdapter')
 const { sendMail } = require('./mailer')
 
 const DEFAULT_RULES = [
@@ -324,7 +324,7 @@ async function runAutomationTick(io = null) {
             where: { isActive: true, deletedAt: null, role: { name: 'EMPLOYEE' } },
             select: { id: true, name: true, email: true },
           }),
-          prisma.workbookSyncSnapshot.findUnique({ where: { syncDate: todayIst }, select: { salepoint: true } }),
+          prisma.workbookSyncSnapshot.findUnique({ where: { syncDate: todayIst }, select: { salepoint: true, users: true } }),
         ])
 
         const exemptUsers = new Set(approvedLeaves.map(l => l.userId))
@@ -332,11 +332,18 @@ async function runAutomationTick(io = null) {
         ;(snap?.salepoint?.rows || []).forEach(r => {
           if (r.user?.email) spByEmail.set(r.user.email.trim().toLowerCase(), r)
         })
+        const wbStatusByEmail = new Map()
+        ;(snap?.users || []).forEach(u => {
+          if (u?.email) wbStatusByEmail.set(u.email.trim().toLowerCase(), u.status)
+        })
 
         const targets = employees.filter(emp => {
           if (exemptUsers.has(emp.id)) return false
-          if (!emp.email || !emp.email.includes('@')) return false
-          const sp = spByEmail.get(emp.email.trim().toLowerCase())
+          if (!isRealWorkbookEmail(emp.email)) return false
+          const emailLower = emp.email.trim().toLowerCase()
+          const wbStatus = wbStatusByEmail.get(emailLower)
+          if (wbStatus && wbStatus !== 'ACTIVE') return false
+          const sp = spByEmail.get(emailLower)
           if (sp && Number(sp.intervals?.[`slot${activeSlot.key}`] || 0) > 0) return false
           return true
         })

@@ -4,7 +4,16 @@ const prisma = require('../lib/prisma')
 const { getIstDateString } = require('../utils/time')
 
 function isRealWorkbookEmail(email) {
-  return Boolean(email && email.trim())
+  if (!email || typeof email !== 'string') return false
+  const e = email.trim().toLowerCase()
+  if (!e || !e.includes('@')) return false
+  if (e.endsWith('@workbook.test') || e.endsWith('@invalid.local') || e.endsWith('@auditflow.local')) return false
+  if (e.startsWith('deleted+')) return false
+  const local = e.split('@')[0]
+  if (/^(attacker|pending_user|suspended_|rejected_user|col_lock_|wb_collab_|auth_test_|share_owner_|candidate_|delta_owner_|sec_user)/.test(local)) {
+    return false
+  }
+  return true
 }
 
 class MockWorkbookAdapter {
@@ -207,11 +216,18 @@ async function syncWorkbookDirectoryToOrg(wbUsers = [], wbTeams = []) {
   // Random unguessable password hash for imported WorkBook users (never overwrites existing users' hashes)
   const placeholderHash = await bcrypt.hash(crypto.randomBytes(24).toString('base64url'), 10)
 
+  const toActivate = []
+  const toDeactivate = []
   const newUsersData = []
   for (const wu of wbUsers) {
     if (!isRealWorkbookEmail(wu.email)) continue
     const email = wu.email.trim().toLowerCase()
-    if (userByEmail.has(email)) continue
+    const existing = userByEmail.get(email)
+    if (existing) {
+      if (wu.status === 'ACTIVE') toActivate.push(existing.id)
+      else if (wu.status) toDeactivate.push(existing.id)
+      continue
+    }
 
     const baseName = email.split('@')[0].replace(/[^a-z0-9._-]/gi, '').toLowerCase() || 'wbuser'
     let candidate = baseName.slice(0, 40)
@@ -239,6 +255,12 @@ async function syncWorkbookDirectoryToOrg(wbUsers = [], wbTeams = []) {
     await prisma.user.createMany({ data: newUsersData, skipDuplicates: true })
     const refreshedUsers = await prisma.user.findMany({ select: { id: true, email: true, username: true } })
     refreshedUsers.forEach(u => userByEmail.set(u.email.toLowerCase(), u))
+  }
+  if (toActivate.length > 0) {
+    await prisma.user.updateMany({ where: { id: { in: toActivate }, isActive: false }, data: { isActive: true } })
+  }
+  if (toDeactivate.length > 0) {
+    await prisma.user.updateMany({ where: { id: { in: toDeactivate }, isActive: true }, data: { isActive: false } })
   }
 
   // Sync Departments & Teams
@@ -595,6 +617,7 @@ async function processPendingOutbox(io = null) {
 }
 
 module.exports = {
+  isRealWorkbookEmail,
   getEffectiveProvider,
   getWorkbookAdapter,
   ensureWorkbookConnectionSynced,
