@@ -260,15 +260,19 @@ export default function WorkbookDataView() {
     let headers = []
     let rows = []
     if (tab === 'salepoint') {
-      headers = ['Employee', 'Email', 'Team', '11:00', '12:40', '16:40', '19:00', 'Answered', 'Not Picked', 'Attempted', 'Answer %', 'Positive', 'Converted', 'Last Call']
-      rows = filteredSalepoint.map(r => [
+      const hasPickedIntervals = filteredSalepoint.some(r => Boolean(r.pickedIntervals || r.answeredIntervals))
+      const slotHdr = hasPickedIntervals ? ['11:00 (Ans)', '12:40 (Ans)', '16:40 (Ans)', '19:00 (Ans)'] : ['11:00 (Att)', '12:40 (Att)', '16:40 (Att)', '19:00 (Att)']
+      headers = ['Employee', 'Email', 'Team', ...slotHdr, 'Answered', 'Not Picked', 'Attempted', 'Answer %', 'Positive', 'Converted', 'Last Call']
+      rows = filteredSalepoint.map(r => {
+        const slotSrc = r.pickedIntervals || r.answeredIntervals || r.intervals || {}
+        return [
         r.user?.name || '',
         r.user?.email || '',
         (r.user?.teams || []).map(t => t.name).join(' | '),
-        r.intervals?.slot1100 ?? 0,
-        r.intervals?.slot1240 ?? 0,
-        r.intervals?.slot1640 ?? 0,
-        r.intervals?.slot1900 ?? 0,
+        slotSrc.slot1100 ?? 0,
+        slotSrc.slot1240 ?? 0,
+        slotSrc.slot1640 ?? 0,
+        slotSrc.slot1900 ?? 0,
         Number(r.pickedCount ?? Math.max(0, Number(r.totalAttempted || 0) - Number(r.notPicked || 0))),
         r.notPicked ?? 0,
         r.totalAttempted ?? 0,
@@ -276,7 +280,7 @@ export default function WorkbookDataView() {
         r.positiveCount ?? 0,
         r.convertedCount ?? 0,
         formatTime(r.lastCallAt),
-      ])
+      ]})
     } else if (tab === 'reports') {
       headers = ['Employee', 'Email', 'Team', 'Status', 'Cells Updated', 'Calls Attempted', 'Submitted At']
       rows = filteredReports.map(r => {
@@ -528,17 +532,20 @@ export default function WorkbookDataView() {
         </div>
       ) : (
         <>
-          {tab === 'salepoint' && (
+          {tab === 'salepoint' && (() => {
+            const hasPickedIntervals = filteredSalepoint.some(r => Boolean(r.pickedIntervals || r.answeredIntervals))
+            const slotSuffix = hasPickedIntervals ? '' : ' (Att)'
+            return (
             <div className="tbl-wrap">
               <table className="tbl tbl-compact">
                 <thead>
                   <tr>
                     <th>Employee</th>
                     <th>Team</th>
-                    <th>11:00</th>
-                    <th>12:40</th>
-                    <th>16:40</th>
-                    <th>19:00</th>
+                    <th title={hasPickedIntervals ? 'Answered calls in 11:00 slot' : 'Attempted calls in 11:00 slot (WorkBook has not sent pickedIntervals yet)'}>11:00{slotSuffix}</th>
+                    <th title={hasPickedIntervals ? 'Answered calls in 12:40 slot' : 'Attempted calls in 12:40 slot (WorkBook has not sent pickedIntervals yet)'}>12:40{slotSuffix}</th>
+                    <th title={hasPickedIntervals ? 'Answered calls in 16:40 slot' : 'Attempted calls in 16:40 slot (WorkBook has not sent pickedIntervals yet)'}>16:40{slotSuffix}</th>
+                    <th title={hasPickedIntervals ? 'Answered calls in 19:00 slot' : 'Attempted calls in 19:00 slot (WorkBook has not sent pickedIntervals yet)'}>19:00{slotSuffix}</th>
                     <th>Answered</th>
                     <th>Not Picked</th>
                     <th>Attempted</th>
@@ -551,17 +558,19 @@ export default function WorkbookDataView() {
                 <tbody>
                   {filteredSalepoint.length === 0 ? (
                     <tr><td colSpan="13" className="tbl-empty">No Salepoint records match the current filter.</td></tr>
-                  ) : filteredSalepoint.map((r, i) => (
+                  ) : filteredSalepoint.map((r, i) => {
+                    const slotSrc = r.pickedIntervals || r.answeredIntervals || r.intervals || {}
+                    return (
                     <tr key={r.user?.id || i}>
                       <td>
                         <div style={{ fontWeight: 700 }}>{r.user?.name || '—'}</div>
                         <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{r.user?.email}</div>
                       </td>
                       <td>{(r.user?.teams || []).map(t => t.name).join(', ') || '—'}</td>
-                      <td className="tabular">{r.intervals?.slot1100 ?? 0}</td>
-                      <td className="tabular">{r.intervals?.slot1240 ?? 0}</td>
-                      <td className="tabular">{r.intervals?.slot1640 ?? 0}</td>
-                      <td className="tabular">{r.intervals?.slot1900 ?? 0}</td>
+                      <td className="tabular">{slotSrc.slot1100 ?? 0}</td>
+                      <td className="tabular">{slotSrc.slot1240 ?? 0}</td>
+                      <td className="tabular">{slotSrc.slot1640 ?? 0}</td>
+                      <td className="tabular">{slotSrc.slot1900 ?? 0}</td>
                       <td className="tabular" style={{ fontWeight: 700 }}>{Number(r.pickedCount ?? Math.max(0, Number(r.totalAttempted || 0) - Number(r.notPicked || 0)))}</td>
                       <td className="tabular">{r.notPicked ?? 0}</td>
                       <td className="tabular" style={{ fontWeight: 700 }}>{r.totalAttempted ?? 0}</td>
@@ -570,11 +579,13 @@ export default function WorkbookDataView() {
                       <td className="tabular" style={{ color: 'var(--success)', fontWeight: 700 }}>{r.convertedCount ?? 0}</td>
                       <td style={{ fontSize: 12, color: 'var(--text-muted)' }}>{formatTime(r.lastCallAt)}</td>
                     </tr>
-                  ))}
+                    )
+                  })}
                 </tbody>
               </table>
             </div>
-          )}
+            )
+          })()}
 
           {tab === 'reports' && (
             <div className="tbl-wrap">
