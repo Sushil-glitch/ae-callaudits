@@ -1,7 +1,7 @@
 const bcrypt = require('bcryptjs')
 const crypto = require('crypto')
 const prisma = require('../lib/prisma')
-const { getIstDateString } = require('../utils/time')
+const { getIstDateString, getIstMinutesOfDay } = require('../utils/time')
 
 function isRealWorkbookEmail(email) {
   if (!email || typeof email !== 'string') return false
@@ -459,7 +459,47 @@ async function syncAllFromWorkbook(dateInput = null, syncedBy = 'System', io = n
   const realTasks = rawTasks.filter(t => !t.assignedTo?.email || isRealWorkbookEmail(t.assignedTo.email))
 
   const spData = salepointRes ? (salepointRes.data || salepointRes || {}) : (existing?.salepoint || {})
-  const spRows = (spData.rows || []).filter(r => isRealWorkbookEmail(r.user?.email))
+  const prevRowsByEmail = new Map()
+  ;(existing?.salepoint?.rows || []).forEach(pr => {
+    if (pr.user?.email) prevRowsByEmail.set(pr.user.email.trim().toLowerCase(), pr)
+  })
+  const isTodayIst = date === getIstDateString()
+  const nowMin = getIstMinutesOfDay()
+
+  const spRows = (spData.rows || [])
+    .filter(r => isRealWorkbookEmail(r.user?.email))
+    .map(r => {
+      if (r.pickedIntervals || r.answeredIntervals) return r
+      const emailKey = r.user.email.trim().toLowerCase()
+      const prev = prevRowsByEmail.get(emailKey)
+      const cp = { ...(prev?.pickedCheckpoints || {}) }
+      const picked = Number(r.pickedCount ?? Math.max(0, Number(r.totalAttempted || 0) - Number(r.notPicked || 0)))
+
+      if (Number(r.intervals?.slot1100 || 0) === 0) cp.at1100 = 0
+      if (Number(r.intervals?.slot1240 || 0) === 0 && cp.at1100 !== undefined) cp.at1240 = cp.at1100
+      if (Number(r.intervals?.slot1640 || 0) === 0 && cp.at1240 !== undefined) cp.at1640 = cp.at1240
+
+      if (isTodayIst) {
+        if (nowMin <= 11 * 60 + 5) cp.at1100 = picked
+        else if (nowMin <= 12 * 60 + 45) cp.at1240 = picked
+        else if (nowMin <= 16 * 60 + 45) cp.at1640 = picked
+        else if (nowMin <= 19 * 60 + 5) cp.at1900 = picked
+      }
+
+      const hasCleanBaseline = cp.at1100 !== undefined
+      const pickedIntervals = hasCleanBaseline ? {
+        slot1100: cp.at1100 ?? 0,
+        slot1240: cp.at1240 !== undefined ? Math.max(0, cp.at1240 - (cp.at1100 ?? 0)) : (isTodayIst && nowMin <= 12 * 60 + 45 && nowMin > 11 * 60 + 5 ? Math.max(0, picked - (cp.at1100 ?? 0)) : 0),
+        slot1640: cp.at1640 !== undefined ? Math.max(0, cp.at1640 - (cp.at1240 ?? cp.at1100 ?? 0)) : (isTodayIst && nowMin <= 16 * 60 + 45 && nowMin > 12 * 60 + 45 ? Math.max(0, picked - (cp.at1240 ?? cp.at1100 ?? 0)) : 0),
+        slot1900: cp.at1900 !== undefined ? Math.max(0, cp.at1900 - (cp.at1640 ?? cp.at1240 ?? cp.at1100 ?? 0)) : (isTodayIst && nowMin > 16 * 60 + 45 ? Math.max(0, picked - (cp.at1640 ?? cp.at1240 ?? cp.at1100 ?? 0)) : 0),
+      } : undefined
+
+      return {
+        ...r,
+        pickedCheckpoints: cp,
+        ...(pickedIntervals ? { pickedIntervals } : {}),
+      }
+    })
   const salepoint = {
     date: spData.date || date,
     timezone: spData.timezone || 'Asia/Kolkata (IST)',
