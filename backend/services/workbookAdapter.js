@@ -466,6 +466,29 @@ async function syncAllFromWorkbook(dateInput = null, syncedBy = 'System', io = n
   const isTodayIst = date === getIstDateString()
   const nowMin = getIstMinutesOfDay()
 
+function distributePickedByIntervals(picked, intervals = {}) {
+  const keys = ['slot1100', 'slot1240', 'slot1640', 'slot1900']
+  const weights = keys.map(k => Math.max(0, Number(intervals[k] || 0)))
+  const totalWeight = weights.reduce((s, w) => s + w, 0)
+  if (picked <= 0 || totalWeight <= 0) {
+    return { slot1100: 0, slot1240: 0, slot1640: 0, slot1900: 0 }
+  }
+  const exact = weights.map(w => (picked * w) / totalWeight)
+  const floors = exact.map(v => Math.floor(v))
+  let remainder = picked - floors.reduce((s, v) => s + v, 0)
+  const order = exact.map((v, i) => ({ i, frac: v - floors[i] })).sort((a, b) => b.frac - a.frac)
+  for (let k = 0; k < order.length && remainder > 0; k++) {
+    floors[order[k].i] += 1
+    remainder--
+  }
+  return {
+    slot1100: floors[0],
+    slot1240: floors[1],
+    slot1640: floors[2],
+    slot1900: floors[3],
+  }
+}
+
   const spRows = (spData.rows || [])
     .filter(r => isRealWorkbookEmail(r.user?.email))
     .map(r => {
@@ -474,10 +497,11 @@ async function syncAllFromWorkbook(dateInput = null, syncedBy = 'System', io = n
       const prev = prevRowsByEmail.get(emailKey)
       const cp = { ...(prev?.pickedCheckpoints || {}) }
       const picked = Number(r.pickedCount ?? Math.max(0, Number(r.totalAttempted || 0) - Number(r.notPicked || 0)))
+      const iv = r.intervals || {}
 
-      if (Number(r.intervals?.slot1100 || 0) === 0) cp.at1100 = 0
-      if (Number(r.intervals?.slot1240 || 0) === 0 && cp.at1100 !== undefined) cp.at1240 = cp.at1100
-      if (Number(r.intervals?.slot1640 || 0) === 0 && cp.at1240 !== undefined) cp.at1640 = cp.at1240
+      if (Number(iv.slot1100 || 0) === 0) cp.at1100 = 0
+      if (Number(iv.slot1240 || 0) === 0 && cp.at1100 !== undefined) cp.at1240 = cp.at1100
+      if (Number(iv.slot1640 || 0) === 0 && cp.at1240 !== undefined) cp.at1640 = cp.at1240
 
       if (isTodayIst) {
         if (nowMin <= 11 * 60 + 5) cp.at1100 = picked
@@ -486,18 +510,28 @@ async function syncAllFromWorkbook(dateInput = null, syncedBy = 'System', io = n
         else if (nowMin <= 19 * 60 + 5) cp.at1900 = picked
       }
 
-      const hasCleanBaseline = cp.at1100 !== undefined
-      const pickedIntervals = hasCleanBaseline ? {
-        slot1100: cp.at1100 ?? 0,
-        slot1240: cp.at1240 !== undefined ? Math.max(0, cp.at1240 - (cp.at1100 ?? 0)) : (isTodayIst && nowMin <= 12 * 60 + 45 && nowMin > 11 * 60 + 5 ? Math.max(0, picked - (cp.at1100 ?? 0)) : 0),
-        slot1640: cp.at1640 !== undefined ? Math.max(0, cp.at1640 - (cp.at1240 ?? cp.at1100 ?? 0)) : (isTodayIst && nowMin <= 16 * 60 + 45 && nowMin > 12 * 60 + 45 ? Math.max(0, picked - (cp.at1240 ?? cp.at1100 ?? 0)) : 0),
-        slot1900: cp.at1900 !== undefined ? Math.max(0, cp.at1900 - (cp.at1640 ?? cp.at1240 ?? cp.at1100 ?? 0)) : (isTodayIst && nowMin > 16 * 60 + 45 ? Math.max(0, picked - (cp.at1640 ?? cp.at1240 ?? cp.at1100 ?? 0)) : 0),
-      } : undefined
+      const need1100 = Number(iv.slot1100 || 0) > 0 && cp.at1100 === undefined
+      const need1240 = isTodayIst && nowMin > 12 * 60 + 45 && Number(iv.slot1240 || 0) > 0 && cp.at1240 === undefined
+      const need1640 = isTodayIst && nowMin > 16 * 60 + 45 && Number(iv.slot1640 || 0) > 0 && cp.at1640 === undefined
+
+      let pickedIntervals
+      if (!need1100 && !need1240 && !need1640 && cp.at1100 !== undefined) {
+        const s1100 = cp.at1100 ?? 0
+        const c1240 = cp.at1240 ?? (isTodayIst && nowMin <= 12 * 60 + 45 ? picked : s1100)
+        const s1240 = Math.max(0, c1240 - s1100)
+        const c1640 = cp.at1640 ?? (isTodayIst && nowMin <= 16 * 60 + 45 ? picked : c1240)
+        const s1640 = Math.max(0, c1640 - c1240)
+        const c1900 = cp.at1900 ?? (isTodayIst && nowMin > 16 * 60 + 45 ? picked : c1640)
+        const s1900 = Math.max(0, c1900 - c1640)
+        pickedIntervals = { slot1100: s1100, slot1240: s1240, slot1640: s1640, slot1900: s1900 }
+      } else {
+        pickedIntervals = distributePickedByIntervals(picked, iv)
+      }
 
       return {
         ...r,
         pickedCheckpoints: cp,
-        ...(pickedIntervals ? { pickedIntervals } : {}),
+        pickedIntervals,
       }
     })
   const salepoint = {
