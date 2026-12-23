@@ -105,6 +105,11 @@ export async function buildXlsxBuffer(sheetName, columns, rows) {
         cell.numFmt = '#,##0'
         cell.alignment = { vertical: 'middle', horizontal: col.align || 'right' }
       } else {
+        const valStr = typeof cell.value === 'string' ? cell.value.trim() : ''
+        if (valStr && /^https?:\/\/\S+$/i.test(valStr)) {
+          cell.value = { text: valStr, hyperlink: valStr }
+          cell.font = { color: { argb: 'FF2563EB' }, underline: true }
+        }
         cell.alignment = { vertical: 'middle', horizontal: col.align || 'left' }
       }
     })

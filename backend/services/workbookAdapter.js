@@ -494,7 +494,11 @@ async function syncAllFromWorkbook(dateInput = null, syncedBy = 'System', io = n
           ;(td.externalFiles || []).forEach(f => allFiles.push(f))
           ;(td.links || []).forEach(pushLink)
         })
+        ;(d.userReport?.externalFiles || []).forEach(f => allFiles.push(f))
+        ;(d.userReport?.links || []).forEach(pushLink)
         ;(d.userReport?.attachments || []).forEach(att => pushLink(att))
+        ;(d.externalFiles || []).forEach(f => allFiles.push(f))
+        ;(d.links || []).forEach(pushLink)
         ;(d.checklistProofs || []).forEach(cp => {
           if (cp?.assetId || cp?.originalName) allFiles.push(cp)
           pushLink(cp)
