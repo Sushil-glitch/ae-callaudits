@@ -166,6 +166,99 @@ workbookRouter.get('/', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER'), asyn
   res.json({ connection, mappings, outbox, logs, snapshot })
 })
 
+workbookRouter.get('/range', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER'), async (req, res) => {
+  try {
+    const today = getIstDateString()
+    const from = String(req.query.from || today).slice(0, 10)
+    const to = String(req.query.to || today).slice(0, 10)
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to) {
+      return res.status(400).json({ error: 'Invalid date range (from/to)' })
+    }
+
+    const snapshots = await prisma.workbookSyncSnapshot.findMany({
+      where: { syncDate: { gte: from, lte: to } },
+      orderBy: { syncDate: 'asc' },
+    })
+
+    const rows = []
+    snapshots.forEach(snap => {
+      const spRows = Array.isArray(snap.salepoint?.rows) ? snap.salepoint.rows : []
+      const repRows = Array.isArray(snap.reports?.rows) ? snap.reports.rows : []
+      const eodRows = Array.isArray(snap.eod) ? snap.eod : []
+
+      const byKey = new Map()
+      const keyFor = (u) => (u?.email || u?.id || u?.name || '').trim().toLowerCase()
+
+      spRows.forEach(r => {
+        const k = keyFor(r.user)
+        if (!k) return
+        const att = Number(r.totalAttempted ?? r.cumulative?.totalSinceMorning ?? 0)
+        const unans = Number(r.notPicked ?? 0)
+        const ans = Number(r.pickedCount ?? Math.max(0, att - unans))
+        byKey.set(k, {
+          date: snap.syncDate,
+          name: r.user?.name || '',
+          email: r.user?.email || '',
+          team: (r.user?.teams || []).map(t => t.name).join(' | '),
+          attempted: att,
+          answered: ans,
+          notPicked: unans,
+          answerRate: r.answerRate ?? (att > 0 ? Math.round((ans / att) * 100) : 0),
+          positive: Number(r.positiveCount ?? 0),
+          converted: Number(r.convertedCount ?? 0),
+          reportStatus: 'NOT_SUBMITTED',
+          cellsEdited: 0,
+          sheetsWorked: 0,
+          filesUploaded: 0,
+        })
+      })
+
+      repRows.forEach(r => {
+        const k = keyFor(r.user)
+        if (!k) return
+        const cur = byKey.get(k) || {
+          date: snap.syncDate,
+          name: r.user?.name || '',
+          email: r.user?.email || '',
+          team: (r.user?.teams || []).map(t => t.name).join(' | '),
+          attempted: 0, answered: 0, notPicked: 0, answerRate: 0, positive: 0, converted: 0,
+          reportStatus: 'NOT_SUBMITTED', cellsEdited: 0, sheetsWorked: 0, filesUploaded: 0,
+        }
+        cur.reportStatus = r.status || cur.reportStatus
+        cur.filesUploaded = Math.max(cur.filesUploaded, Number(r.attachmentStats?.filesCount ?? 0))
+        byKey.set(k, cur)
+      })
+
+      eodRows.forEach(e => {
+        const k = (e.email || e.userId || e.name || '').trim().toLowerCase()
+        if (!k) return
+        const cur = byKey.get(k) || {
+          date: snap.syncDate,
+          name: e.name || '',
+          email: e.email || '',
+          team: '',
+          attempted: 0, answered: 0, notPicked: 0, answerRate: 0, positive: 0, converted: 0,
+          reportStatus: e.eodStatus || 'NOT_SUBMITTED', cellsEdited: 0, sheetsWorked: 0, filesUploaded: 0,
+        }
+        cur.cellsEdited = Number(e.cellsEdited ?? cur.cellsEdited ?? 0)
+        cur.sheetsWorked = Number(e.sheetsWorked ?? cur.sheetsWorked ?? 0)
+        cur.filesUploaded = Math.max(cur.filesUploaded, Number(e.filesUploaded ?? 0))
+        if (e.eodStatus && cur.reportStatus === 'NOT_SUBMITTED') cur.reportStatus = e.eodStatus
+        byKey.set(k, cur)
+      })
+
+      byKey.forEach(row => {
+        const dataAdded = row.attempted > 0 || row.cellsEdited > 0 || row.sheetsWorked > 0 || (row.reportStatus && row.reportStatus !== 'NOT_SUBMITTED')
+        rows.push({ ...row, dataAdded: dataAdded ? 'Yes' : 'No' })
+      })
+    })
+
+    res.json({ from, to, daysCount: snapshots.length, dates: snapshots.map(s => s.syncDate), rows })
+  } catch (err) {
+    res.status(500).json({ error: err.message })
+  }
+})
+
 workbookRouter.get('/synced', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER'), async (req, res) => {
   try {
     const date = (req.query.date || getIstDateString()).slice(0, 10)

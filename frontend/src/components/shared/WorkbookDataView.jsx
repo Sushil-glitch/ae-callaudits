@@ -68,6 +68,13 @@ export default function WorkbookDataView() {
   const store = getStore()
 
   const [selectedDate, setSelectedDate] = useState(getTodayIst())
+  const [rangeFrom, setRangeFrom] = useState(() => {
+    const d = new Date()
+    d.setDate(d.getDate() - 7)
+    return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+  })
+  const [rangeTo, setRangeTo] = useState(getTodayIst())
+  const [exportingRange, setExportingRange] = useState(false)
   const [snapshot, setSnapshot] = useState(store.workbook?.snapshot || null)
   const [tab, setTab] = useState('salepoint')
   const [search, setSearch] = useState('')
@@ -340,6 +347,52 @@ export default function WorkbookDataView() {
     addToast(`Exported ${rows.length} rows to CSV!`, 'success')
   }
 
+  async function handleExportRangeCsv() {
+    if (!rangeFrom || !rangeTo || rangeFrom > rangeTo) {
+      addToast('Select a valid From and To date range.', 'warning')
+      return
+    }
+    setExportingRange(true)
+    try {
+      const res = await apiFetch(`/workbook/range?from=${encodeURIComponent(rangeFrom)}&to=${encodeURIComponent(rangeTo)}`)
+      const list = (res?.rows || []).filter(r => {
+        if (teamFilter !== 'ALL' && !(r.team || '').toLowerCase().includes(teamFilter.toLowerCase())) return false
+        if (q && !(r.name || '').toLowerCase().includes(q) && !(r.email || '').toLowerCase().includes(q) && !(r.team || '').toLowerCase().includes(q)) return false
+        if (activeOnly && r.dataAdded !== 'Yes') return false
+        return true
+      })
+      if (list.length === 0) {
+        addToast(`No synced WorkBook data found between ${rangeFrom} and ${rangeTo}.`, 'warning')
+        return
+      }
+      const headers = [
+        'Date', 'Employee', 'Email', 'Team',
+        'Attempted', 'Answered', 'Not Picked', 'Answer %',
+        'POS (Positive)', 'COS (Converted)',
+        'Report Status', 'Cells Updated', 'Sheets Worked', 'Files Uploaded', 'Data Added',
+      ]
+      const csvRows = list.map(r => [
+        r.date, r.name, r.email, r.team || '—',
+        r.attempted, r.answered, r.notPicked, `${r.answerRate}%`,
+        r.positive, r.converted,
+        r.reportStatus, r.cellsEdited, r.sheetsWorked, r.filesUploaded, r.dataAdded,
+      ])
+      const csv = [headers.map(csvSafe).join(','), ...csvRows.map(r => r.map(csvSafe).join(','))].join('\n')
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `workbook-daywise-${rangeFrom}-to-${rangeTo}.csv`
+      a.click()
+      URL.revokeObjectURL(url)
+      addToast(`Exported ${list.length} daywise rows (${res.daysCount} synced day(s))!`, 'success')
+    } catch (err) {
+      addToast(err.message || 'Failed to export date-range CSV.', 'error')
+    } finally {
+      setExportingRange(false)
+    }
+  }
+
   return (
     <div className="page">
       <div className="page-header">
@@ -368,6 +421,20 @@ export default function WorkbookDataView() {
           </button>
           <button className="btn btn-outline btn-sm" onClick={() => window.print()}>
             <Printer size={14} /> Print / PDF
+          </button>
+        </div>
+      </div>
+
+      <div className="card" style={{ marginBottom: 16, padding: '12px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+        <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-secondary)' }}>
+          Multi-Day Report Export (Daywise Calls, Answered, POS, COS &amp; EOD Status)
+        </div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <input type="date" value={rangeFrom} onChange={e => setRangeFrom(e.target.value)} aria-label="Range from date" />
+          <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>to</span>
+          <input type="date" value={rangeTo} onChange={e => setRangeTo(e.target.value)} aria-label="Range to date" />
+          <button type="button" className="btn btn-primary btn-sm" onClick={handleExportRangeCsv} disabled={exportingRange}>
+            <Download size={14} /> {exportingRange ? 'Exporting...' : 'Export Range CSV'}
           </button>
         </div>
       </div>
