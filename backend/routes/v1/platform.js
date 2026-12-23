@@ -4,7 +4,7 @@ const { z } = require('zod')
 const prisma = require('../../lib/prisma')
 const { validate } = require('../../middleware/validate')
 const { requireAuth, requireRole } = require('../../middleware/auth')
-const { getEffectiveProvider, getWorkbookAdapter, ensureWorkbookConnectionSynced, syncAllFromWorkbook, processPendingOutbox } = require('../../services/workbookAdapter')
+const { isRealWorkbookEmail, getEffectiveProvider, getWorkbookAdapter, ensureWorkbookConnectionSynced, syncAllFromWorkbook, processPendingOutbox } = require('../../services/workbookAdapter')
 const { getIstDateString } = require('../../utils/time')
 const { runAutomationTick } = require('../../services/automationEngine')
 
@@ -179,9 +179,40 @@ workbookRouter.get('/range', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER'),
       where: { syncDate: { gte: from, lte: to } },
       orderBy: { syncDate: 'asc' },
     })
+    const snapByDate = new Map(snapshots.map(s => [s.syncDate, s]))
+
+    const allDates = []
+    const curDt = new Date(`${from}T00:00:00Z`)
+    const endDt = new Date(`${to}T00:00:00Z`)
+    while (curDt <= endDt && allDates.length < 62) {
+      allDates.push(curDt.toISOString().slice(0, 10))
+      curDt.setUTCDate(curDt.getUTCDate() + 1)
+    }
 
     const rows = []
-    snapshots.forEach(snap => {
+    allDates.forEach(dateStr => {
+      const snap = snapByDate.get(dateStr)
+      if (!snap) {
+        rows.push({
+          date: dateStr,
+          name: 'Not Available',
+          email: '—',
+          team: '—',
+          attempted: 0,
+          answered: 0,
+          notPicked: 0,
+          answerRate: 0,
+          positive: 0,
+          converted: 0,
+          reportStatus: 'Not Available',
+          cellsEdited: 0,
+          sheetsWorked: 0,
+          filesUploaded: 0,
+          dataAdded: 'Not Available',
+        })
+        return
+      }
+
       const spRows = Array.isArray(snap.salepoint?.rows) ? snap.salepoint.rows : []
       const repRows = Array.isArray(snap.reports?.rows) ? snap.reports.rows : []
       const eodRows = Array.isArray(snap.eod) ? snap.eod : []
@@ -190,6 +221,7 @@ workbookRouter.get('/range', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER'),
       const keyFor = (u) => (u?.email || u?.id || u?.name || '').trim().toLowerCase()
 
       spRows.forEach(r => {
+        if (!isRealWorkbookEmail(r.user?.email) || r.user?.email === 'admin@workbook.local') return
         const k = keyFor(r.user)
         if (!k) return
         const att = Number(r.totalAttempted ?? r.cumulative?.totalSinceMorning ?? 0)
@@ -214,6 +246,7 @@ workbookRouter.get('/range', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER'),
       })
 
       repRows.forEach(r => {
+        if (!isRealWorkbookEmail(r.user?.email) || r.user?.email === 'admin@workbook.local') return
         const k = keyFor(r.user)
         if (!k) return
         const cur = byKey.get(k) || {
@@ -230,6 +263,7 @@ workbookRouter.get('/range', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER'),
       })
 
       eodRows.forEach(e => {
+        if (!isRealWorkbookEmail(e.email) || e.email === 'admin@workbook.local') return
         const k = (e.email || e.userId || e.name || '').trim().toLowerCase()
         if (!k) return
         const cur = byKey.get(k) || {
@@ -247,13 +281,25 @@ workbookRouter.get('/range', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER'),
         byKey.set(k, cur)
       })
 
+      if (byKey.size === 0) {
+        rows.push({
+          date: dateStr,
+          name: 'Not Available',
+          email: '—',
+          team: '—',
+          attempted: 0, answered: 0, notPicked: 0, answerRate: 0, positive: 0, converted: 0,
+          reportStatus: 'Not Available', cellsEdited: 0, sheetsWorked: 0, filesUploaded: 0, dataAdded: 'Not Available',
+        })
+        return
+      }
+
       byKey.forEach(row => {
         const dataAdded = row.attempted > 0 || row.cellsEdited > 0 || row.sheetsWorked > 0 || (row.reportStatus && row.reportStatus !== 'NOT_SUBMITTED')
         rows.push({ ...row, dataAdded: dataAdded ? 'Yes' : 'No' })
       })
     })
 
-    res.json({ from, to, daysCount: snapshots.length, dates: snapshots.map(s => s.syncDate), rows })
+    res.json({ from, to, daysCount: snapshots.length, totalDates: allDates.length, dates: snapshots.map(s => s.syncDate), rows })
   } catch (err) {
     res.status(500).json({ error: err.message })
   }

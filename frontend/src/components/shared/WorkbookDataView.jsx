@@ -356,6 +356,7 @@ export default function WorkbookDataView() {
     try {
       const res = await apiFetch(`/workbook/range?from=${encodeURIComponent(rangeFrom)}&to=${encodeURIComponent(rangeTo)}`)
       const list = (res?.rows || []).filter(r => {
+        if (r.dataAdded === 'Not Available') return !q && teamFilter === 'ALL'
         if (teamFilter !== 'ALL' && !(r.team || '').toLowerCase().includes(teamFilter.toLowerCase())) return false
         if (q && !(r.name || '').toLowerCase().includes(q) && !(r.email || '').toLowerCase().includes(q) && !(r.team || '').toLowerCase().includes(q)) return false
         if (activeOnly && r.dataAdded !== 'Yes') return false
