@@ -179,9 +179,27 @@ export default function WorkbookDataView() {
     const map = new Map()
     eodRows.forEach(e => {
       if (e.user?.id) map.set(e.user.id, e)
+      if (e.userId) map.set(e.userId, e)
     })
     return map
   }, [eodRows])
+
+  const eodByEmail = useMemo(() => {
+    const map = new Map()
+    eodRows.forEach(e => {
+      const em = (e.email || e.user?.email || '').trim().toLowerCase()
+      if (em) map.set(em, e)
+    })
+    return map
+  }, [eodRows])
+
+  const findEodForUser = (user) => {
+    if (!user) return null
+    if (user.id && eodByUserId.has(user.id)) return eodByUserId.get(user.id)
+    const em = (user.email || '').trim().toLowerCase()
+    if (em && eodByEmail.has(em)) return eodByEmail.get(em)
+    return null
+  }
 
   const filteredReports = useMemo(() => {
     return [...repRows]
@@ -270,6 +288,7 @@ export default function WorkbookDataView() {
       const hasPickedIntervals = filteredSalepoint.some(r => Boolean(r.pickedIntervals || r.answeredIntervals))
       const slotHdr = hasPickedIntervals ? ['11:00 (Ans)', '12:40 (Ans)', '16:40 (Ans)', '19:00 (Ans)'] : ['11:00 (Att)', '12:40 (Att)', '16:40 (Att)', '19:00 (Att)']
       columns = [
+        { header: 'Date', key: 'date', type: 'date' },
         { header: 'Employee', key: 'name', type: 'text' },
         { header: 'Email', key: 'email', type: 'text' },
         { header: 'Team', key: 'team', type: 'text' },
@@ -283,12 +302,30 @@ export default function WorkbookDataView() {
         { header: 'Answer %', key: 'answerRate', type: 'percent' },
         { header: 'Positive', key: 'positive', type: 'number' },
         { header: 'Converted', key: 'converted', type: 'number' },
+        { header: 'Recordings Count', key: 'recCount', type: 'number' },
+        { header: 'Recordings', key: 'recordings', type: 'text' },
+        { header: 'Screenshots Count', key: 'shotCount', type: 'number' },
+        { header: 'Screenshots', key: 'screenshots', type: 'text' },
+        { header: 'Proof Links', key: 'proofLinks', type: 'text' },
         { header: 'Last Call', key: 'lastCall', type: 'text' },
       ]
       filteredSalepoint.forEach(r => {
         const slotSrc = r.pickedIntervals || r.answeredIntervals || r.intervals || {}
         const ans = Number(r.pickedCount ?? Math.max(0, Number(r.totalAttempted || 0) - Number(r.notPicked || 0)))
+        const eodItem = findEodForUser(r.user)
+        const recs = Array.isArray(eodItem?.recordings) ? eodItem.recordings : []
+        const shots = Array.isArray(eodItem?.screenshots) ? eodItem.screenshots : []
+        const links = Array.isArray(eodItem?.links) ? eodItem.links : []
+        const proofTail = [
+          recs.length,
+          recs.map(x => x.name).filter(Boolean).join(' | '),
+          shots.length,
+          shots.map(x => x.name).filter(Boolean).join(' | '),
+          links.map(l => typeof l === 'string' ? l : (l?.url || '')).filter(Boolean).join(' | '),
+          formatTime(r.lastCallAt),
+        ]
         const base = [
+          selectedDate,
           r.user?.name || '',
           r.user?.email || '',
           (r.user?.teams || []).map(t => t.name).join(' | '),
@@ -300,12 +337,13 @@ export default function WorkbookDataView() {
           Number(r.notPicked ?? 0),
           Number(r.totalAttempted ?? 0),
         ]
-        csvRows.push([...base, `${r.answerRate ?? 0}%`, Number(r.positiveCount ?? 0), Number(r.convertedCount ?? 0), formatTime(r.lastCallAt)])
-        xlsxRows.push([...base, Number(r.answerRate ?? 0), Number(r.positiveCount ?? 0), Number(r.convertedCount ?? 0), formatTime(r.lastCallAt)])
+        csvRows.push([...base, `${r.answerRate ?? 0}%`, Number(r.positiveCount ?? 0), Number(r.convertedCount ?? 0), ...proofTail])
+        xlsxRows.push([...base, Number(r.answerRate ?? 0), Number(r.positiveCount ?? 0), Number(r.convertedCount ?? 0), ...proofTail])
       })
     } else if (tab === 'reports') {
       sheetName = 'EOD & Reports'
       columns = [
+        { header: 'Date', key: 'date', type: 'date' },
         { header: 'Employee', key: 'name', type: 'text' },
         { header: 'Email', key: 'email', type: 'text' },
         { header: 'Team', key: 'team', type: 'text' },
@@ -320,11 +358,12 @@ export default function WorkbookDataView() {
         { header: 'Submitted At', key: 'submittedAt', type: 'text' },
       ]
       filteredReports.forEach(r => {
-        const eodItem = r.eodIntelligence || eodByUserId.get(r.user?.id)
+        const eodItem = r.eodIntelligence || findEodForUser(r.user)
         const recs = Array.isArray(eodItem?.recordings) ? eodItem.recordings : []
         const shots = Array.isArray(eodItem?.screenshots) ? eodItem.screenshots : []
         const links = Array.isArray(eodItem?.links) ? eodItem.links : []
         const row = [
+          selectedDate,
           r.user?.name || '',
           r.user?.email || '',
           (r.user?.teams || []).map(t => t.name).join(' | '),
@@ -332,9 +371,9 @@ export default function WorkbookDataView() {
           Number(eodItem?.systemAudit?.totalCellsUpdated ?? eodItem?.cellsEdited ?? 0),
           Number(eodItem?.systemAudit?.callMetrics?.totalCallsAttempted ?? 0),
           recs.length,
-          recs.map(x => x.name).join(' | '),
+          recs.map(x => x.name).filter(Boolean).join(' | '),
           shots.length,
-          shots.map(x => x.name).join(' | '),
+          shots.map(x => x.name).filter(Boolean).join(' | '),
           links.map(l => typeof l === 'string' ? l : (l?.url || '')).filter(Boolean).join(' | '),
           formatTime(r.submittedAt),
         ]
@@ -344,6 +383,7 @@ export default function WorkbookDataView() {
     } else if (tab === 'tasks') {
       sheetName = 'Tasks'
       columns = [
+        { header: 'Date', key: 'date', type: 'date' },
         { header: 'Title', key: 'title', type: 'text' },
         { header: 'Assigned To', key: 'assignedTo', type: 'text' },
         { header: 'Assigned By', key: 'assignedBy', type: 'text' },
@@ -353,6 +393,7 @@ export default function WorkbookDataView() {
       ]
       filteredTasks.forEach(t => {
         const row = [
+          selectedDate,
           t.title || '',
           t.assignedTo?.name || '',
           t.assignedBy?.name || '',
@@ -366,6 +407,7 @@ export default function WorkbookDataView() {
     } else if (tab === 'org') {
       sheetName = 'Teams & Users'
       columns = [
+        { header: 'Date', key: 'date', type: 'date' },
         { header: 'Name', key: 'name', type: 'text' },
         { header: 'Email', key: 'email', type: 'text' },
         { header: 'Teams', key: 'teams', type: 'text' },
@@ -374,6 +416,7 @@ export default function WorkbookDataView() {
       ]
       filteredUsers.forEach(u => {
         const row = [
+          selectedDate,
           u.name || '',
           u.email || '',
           (u.teams || []).map(t => t.name).join(' | '),
@@ -386,6 +429,7 @@ export default function WorkbookDataView() {
     } else {
       sheetName = 'Workbooks'
       columns = [
+        { header: 'Date', key: 'date', type: 'date' },
         { header: 'Title', key: 'title', type: 'text' },
         { header: 'Team', key: 'team', type: 'text' },
         { header: 'Owner', key: 'owner', type: 'text' },
@@ -394,6 +438,7 @@ export default function WorkbookDataView() {
       ]
       filteredWorkbooks.forEach(w => {
         const row = [
+          selectedDate,
           w.title || '',
           w.styles?.teamName || '',
           w.owner?.name || '',
