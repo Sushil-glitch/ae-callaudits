@@ -293,10 +293,15 @@ workbookRouter.get('/range', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER'),
         return
       }
 
-      byKey.forEach(row => {
+      const dayRows = Array.from(byKey.values()).map(row => {
         const dataAdded = row.attempted > 0 || row.cellsEdited > 0 || row.sheetsWorked > 0 || (row.reportStatus && row.reportStatus !== 'NOT_SUBMITTED')
-        rows.push({ ...row, dataAdded: dataAdded ? 'Yes' : 'No' })
+        return { ...row, dataAdded: dataAdded ? 'Yes' : 'No' }
       })
+      dayRows.sort((a, b) => {
+        const rank = (x) => (x.attempted > 0 ? 0 : x.dataAdded === 'Yes' ? 1 : 2)
+        return rank(a) - rank(b) || b.attempted - a.attempted || b.answered - a.answered || (a.name || '').localeCompare(b.name || '')
+      })
+      rows.push(...dayRows)
     })
 
     res.json({ from, to, daysCount: snapshots.length, totalDates: allDates.length, dates: snapshots.map(s => s.syncDate), rows })
