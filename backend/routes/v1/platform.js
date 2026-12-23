@@ -208,6 +208,10 @@ workbookRouter.get('/range', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER'),
           cellsEdited: 0,
           sheetsWorked: 0,
           filesUploaded: 0,
+          recordingsCount: 0,
+          recordings: '',
+          screenshotsCount: 0,
+          screenshots: '',
           dataAdded: 'Not Available',
         })
         return
@@ -242,6 +246,10 @@ workbookRouter.get('/range', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER'),
           cellsEdited: 0,
           sheetsWorked: 0,
           filesUploaded: 0,
+          recordingsCount: 0,
+          recordings: '',
+          screenshotsCount: 0,
+          screenshots: '',
         })
       })
 
@@ -256,6 +264,7 @@ workbookRouter.get('/range', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER'),
           team: (r.user?.teams || []).map(t => t.name).join(' | '),
           attempted: 0, answered: 0, notPicked: 0, answerRate: 0, positive: 0, converted: 0,
           reportStatus: 'NOT_SUBMITTED', cellsEdited: 0, sheetsWorked: 0, filesUploaded: 0,
+          recordingsCount: 0, recordings: '', screenshotsCount: 0, screenshots: '',
         }
         cur.reportStatus = r.status || cur.reportStatus
         cur.filesUploaded = Math.max(cur.filesUploaded, Number(r.attachmentStats?.filesCount ?? 0))
@@ -273,10 +282,17 @@ workbookRouter.get('/range', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER'),
           team: '',
           attempted: 0, answered: 0, notPicked: 0, answerRate: 0, positive: 0, converted: 0,
           reportStatus: e.eodStatus || 'NOT_SUBMITTED', cellsEdited: 0, sheetsWorked: 0, filesUploaded: 0,
+          recordingsCount: 0, recordings: '', screenshotsCount: 0, screenshots: '',
         }
         cur.cellsEdited = Number(e.cellsEdited ?? cur.cellsEdited ?? 0)
         cur.sheetsWorked = Number(e.sheetsWorked ?? cur.sheetsWorked ?? 0)
         cur.filesUploaded = Math.max(cur.filesUploaded, Number(e.filesUploaded ?? 0))
+        const recs = Array.isArray(e.recordings) ? e.recordings : []
+        const shots = Array.isArray(e.screenshots) ? e.screenshots : []
+        cur.recordingsCount = recs.length
+        cur.recordings = recs.map(x => x.name).filter(Boolean).join(' | ')
+        cur.screenshotsCount = shots.length
+        cur.screenshots = shots.map(x => x.name).filter(Boolean).join(' | ')
         if (e.eodStatus && cur.reportStatus === 'NOT_SUBMITTED') cur.reportStatus = e.eodStatus
         byKey.set(k, cur)
       })
@@ -288,7 +304,8 @@ workbookRouter.get('/range', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER'),
           email: '—',
           team: '—',
           attempted: 0, answered: 0, notPicked: 0, answerRate: 0, positive: 0, converted: 0,
-          reportStatus: 'Not Available', cellsEdited: 0, sheetsWorked: 0, filesUploaded: 0, dataAdded: 'Not Available',
+          reportStatus: 'Not Available', cellsEdited: 0, sheetsWorked: 0, filesUploaded: 0,
+          recordingsCount: 0, recordings: '', screenshotsCount: 0, screenshots: '', dataAdded: 'Not Available',
         })
         return
       }
@@ -307,6 +324,27 @@ workbookRouter.get('/range', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER'),
     res.json({ from, to, daysCount: snapshots.length, totalDates: allDates.length, dates: snapshots.map(s => s.syncDate), rows })
   } catch (err) {
     res.status(500).json({ error: err.message })
+  }
+})
+
+workbookRouter.get('/attachment/:assetId', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER'), async (req, res) => {
+  try {
+    const baseUrl = (process.env.WORKBOOK_API_URL || '').replace(/\/+$/, '')
+    const apiKey = (process.env.WORKBOOK_API_TOKEN || process.env.WORKBOOK_API_KEY || '').trim()
+    if (!baseUrl || !apiKey) return res.status(400).json({ error: 'WorkBook API not configured' })
+    const upstream = await fetch(`${baseUrl}/attachments/${encodeURIComponent(req.params.assetId)}`, {
+      headers: { 'x-api-key': apiKey },
+    })
+    if (!upstream.ok) {
+      const text = await upstream.text().catch(() => '')
+      return res.status(upstream.status).send(text || 'Attachment unavailable')
+    }
+    const ct = upstream.headers.get('content-type')
+    if (ct) res.setHeader('Content-Type', ct)
+    const buf = Buffer.from(await upstream.arrayBuffer())
+    res.send(buf)
+  } catch (err) {
+    res.status(502).json({ error: err.message })
   }
 })
 

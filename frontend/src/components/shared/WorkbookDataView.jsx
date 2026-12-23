@@ -312,17 +312,27 @@ export default function WorkbookDataView() {
         { header: 'Status', key: 'status', type: 'text', align: 'center' },
         { header: 'Cells Updated', key: 'cells', type: 'number' },
         { header: 'Calls Attempted', key: 'calls', type: 'number' },
+        { header: 'Recordings Count', key: 'recCount', type: 'number' },
+        { header: 'Recordings', key: 'recordings', type: 'text' },
+        { header: 'Screenshots Count', key: 'shotCount', type: 'number' },
+        { header: 'Screenshots', key: 'screenshots', type: 'text' },
         { header: 'Submitted At', key: 'submittedAt', type: 'text' },
       ]
       filteredReports.forEach(r => {
         const eodItem = r.eodIntelligence || eodByUserId.get(r.user?.id)
+        const recs = Array.isArray(eodItem?.recordings) ? eodItem.recordings : []
+        const shots = Array.isArray(eodItem?.screenshots) ? eodItem.screenshots : []
         const row = [
           r.user?.name || '',
           r.user?.email || '',
           (r.user?.teams || []).map(t => t.name).join(' | '),
           r.status || 'NOT_SUBMITTED',
-          Number(eodItem?.systemAudit?.totalCellsUpdated ?? 0),
+          Number(eodItem?.systemAudit?.totalCellsUpdated ?? eodItem?.cellsEdited ?? 0),
           Number(eodItem?.systemAudit?.callMetrics?.totalCallsAttempted ?? 0),
+          recs.length,
+          recs.map(x => x.name).join(' | '),
+          shots.length,
+          shots.map(x => x.name).join(' | '),
           formatTime(r.submittedAt),
         ]
         csvRows.push(row)
@@ -456,6 +466,10 @@ export default function WorkbookDataView() {
         { header: 'Cells Updated', key: 'cellsEdited', type: 'number' },
         { header: 'Sheets Worked', key: 'sheetsWorked', type: 'number' },
         { header: 'Files Uploaded', key: 'filesUploaded', type: 'number' },
+        { header: 'Recordings Count', key: 'recordingsCount', type: 'number' },
+        { header: 'Recordings', key: 'recordings', type: 'text' },
+        { header: 'Screenshots Count', key: 'screenshotsCount', type: 'number' },
+        { header: 'Screenshots', key: 'screenshots', type: 'text' },
         { header: 'Data Added', key: 'dataAdded', type: 'text', align: 'center' },
       ]
       if (format === 'xlsx') {
@@ -463,7 +477,10 @@ export default function WorkbookDataView() {
           r.date, r.name, r.email, r.team || '—',
           Number(r.attempted ?? 0), Number(r.answered ?? 0), Number(r.notPicked ?? 0), Number(r.answerRate ?? 0),
           Number(r.positive ?? 0), Number(r.converted ?? 0),
-          r.reportStatus, Number(r.cellsEdited ?? 0), Number(r.sheetsWorked ?? 0), Number(r.filesUploaded ?? 0), r.dataAdded,
+          r.reportStatus, Number(r.cellsEdited ?? 0), Number(r.sheetsWorked ?? 0), Number(r.filesUploaded ?? 0),
+          Number(r.recordingsCount ?? 0), r.recordings || '—',
+          Number(r.screenshotsCount ?? 0), r.screenshots || '—',
+          r.dataAdded,
         ])
         await downloadXlsx(`workbook-daywise-${rangeFrom}-to-${rangeTo}.xlsx`, 'Daywise Report', columns, xlsxRows)
         addToast(`Exported ${list.length} daywise rows to Excel (.xlsx)!`, 'success')
@@ -473,7 +490,10 @@ export default function WorkbookDataView() {
           r.date, r.name, r.email, r.team || '—',
           r.attempted, r.answered, r.notPicked, `${r.answerRate}%`,
           r.positive, r.converted,
-          r.reportStatus, r.cellsEdited, r.sheetsWorked, r.filesUploaded, r.dataAdded,
+          r.reportStatus, r.cellsEdited, r.sheetsWorked, r.filesUploaded,
+          Number(r.recordingsCount ?? 0), r.recordings || '—',
+          Number(r.screenshotsCount ?? 0), r.screenshots || '—',
+          r.dataAdded,
         ])
         downloadCsv(`workbook-daywise-${rangeFrom}-to-${rangeTo}.csv`, csvHeaders, csvRows)
         addToast(`Exported ${list.length} daywise rows (${res.daysCount} synced day(s))!`, 'success')
@@ -765,16 +785,20 @@ export default function WorkbookDataView() {
                     <th>Cells Updated</th>
                     <th>Sheets</th>
                     <th>Calls Attempted</th>
+                    <th>Recordings</th>
+                    <th>Screenshots</th>
                     <th>Verdict</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredReports.length === 0 ? (
-                    <tr><td colSpan="9" className="tbl-empty">No report or EOD records match the current filter.</td></tr>
+                    <tr><td colSpan="11" className="tbl-empty">No report or EOD records match the current filter.</td></tr>
                   ) : filteredReports.map((r, i) => {
                     const eod = r.eodIntelligence || eodByUserId.get(r.user?.id) || {}
                     const sys = eod.systemAudit || {}
                     const calls = sys.callMetrics?.totalCallsAttempted ?? 0
+                    const recs = Array.isArray(eod.recordings) ? eod.recordings : []
+                    const shots = Array.isArray(eod.screenshots) ? eod.screenshots : []
                     return (
                       <tr key={r.user?.id || i}>
                         <td>
@@ -789,9 +813,19 @@ export default function WorkbookDataView() {
                         </td>
                         <td>{r.workingMode || '—'}</td>
                         <td className="tabular">{r.hoursWorked ?? '—'}</td>
-                        <td className="tabular" style={{ fontWeight: 700 }}>{sys.totalCellsUpdated ?? 0}</td>
-                        <td className="tabular">{sys.sheetsCount ?? 0}</td>
+                        <td className="tabular" style={{ fontWeight: 700 }}>{sys.totalCellsUpdated ?? eod.cellsEdited ?? 0}</td>
+                        <td className="tabular">{sys.sheetsCount ?? eod.sheetsWorked ?? 0}</td>
                         <td className="tabular">{calls}</td>
+                        <td style={{ fontSize: 12, maxWidth: 180 }}>
+                          {recs.length > 0 ? (
+                            <span title={recs.map(x => x.name).join(', ')}>{recs.length}: {recs[0].name}{recs.length > 1 ? ` +${recs.length - 1}` : ''}</span>
+                          ) : '—'}
+                        </td>
+                        <td style={{ fontSize: 12, maxWidth: 180 }}>
+                          {shots.length > 0 ? (
+                            <span title={shots.map(x => x.name).join(', ')}>{shots.length}: {shots[0].name}{shots.length > 1 ? ` +${shots.length - 1}` : ''}</span>
+                          ) : '—'}
+                        </td>
                         <td style={{ fontSize: 12 }}>{eod.reconciliationVerdict || '—'}</td>
                       </tr>
                     )

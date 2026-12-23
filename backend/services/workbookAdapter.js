@@ -102,6 +102,10 @@ class ExternalWorkbookAdapter {
     return this.request(`/eod?date=${encodeURIComponent(date)}`)
   }
 
+  async fetchEodUser(identifier, date) {
+    return this.request(`/eod/user/${encodeURIComponent(identifier)}?date=${encodeURIComponent(date)}`)
+  }
+
   async fetchTasks() {
     return this.request('/tasks')
   }
@@ -455,8 +459,65 @@ async function syncAllFromWorkbook(dateInput = null, syncedBy = 'System', io = n
     members: (t.members || []).filter(m => isRealWorkbookEmail(m.user?.email)),
   }))
   const realWorkbooks = rawWorkbooks.filter(w => isRealWorkbookEmail(w.owner?.email))
-  const realEod = rawEod.filter(e => isRealWorkbookEmail(e.user?.email))
+  const realEodBase = rawEod.filter(e => isRealWorkbookEmail(e.email || e.user?.email))
   const realTasks = rawTasks.filter(t => !t.assignedTo?.email || isRealWorkbookEmail(t.assignedTo.email))
+
+  // Enrich EOD rows that have uploaded files with per-user recordings/screenshots metadata
+  const repDataPre = reportsRes ? (reportsRes.data || {}) : (existing?.reports || {})
+  const repFilesByEmail = new Map()
+  ;(repDataPre.rows || []).forEach(r => {
+    const em = (r.user?.email || '').trim().toLowerCase()
+    if (em) repFilesByEmail.set(em, Number(r.attachmentStats?.filesCount || 0) + Number(r.attachmentStats?.linksCount || 0))
+  })
+  const eodCandidates = realEodBase
+    .filter(e => Number(e.filesUploaded || 0) > 0 || (repFilesByEmail.get((e.email || '').trim().toLowerCase()) || 0) > 0)
+    .slice(0, 15)
+
+  const eodDetailsByEmail = new Map()
+  if (adapter.fetchEodUser && eodCandidates.length > 0) {
+    for (let i = 0; i < eodCandidates.length; i += 3) {
+      const batch = eodCandidates.slice(i, i + 3)
+      const resList = await Promise.allSettled(batch.map(e => adapter.fetchEodUser(e.email || e.userId, date)))
+      resList.forEach((r, idx) => {
+        if (r.status !== 'fulfilled') return
+        const d = r.value?.data || {}
+        const emailKey = (batch[idx].email || d.user?.email || '').trim().toLowerCase()
+        const allFiles = []
+        const allLinks = []
+        ;(d.userReport?.tasksData || []).forEach(td => {
+          ;(td.externalFiles || []).forEach(f => allFiles.push(f))
+          ;(td.links || []).forEach(l => allLinks.push(l))
+        })
+        ;(d.checklistProofs || []).forEach(cp => {
+          if (cp?.assetId || cp?.originalName) allFiles.push(cp)
+        })
+        const recordings = []
+        const screenshots = []
+        const otherFiles = []
+        allFiles.forEach(f => {
+          const name = String(f.originalName || f.name || f.assetId || 'file')
+          const mime = String(f.mimeType || '').toLowerCase()
+          const item = { assetId: f.assetId || f.fileObjectId || null, name, mimeType: mime, sizeBytes: f.sizeBytes || 0 }
+          if (mime.startsWith('audio/') || mime.startsWith('video/') || /\.(mp3|wav|m4a|ogg|aac|webm)$/i.test(name) || /voice|record|audio/i.test(name)) {
+            recordings.push(item)
+          } else if (mime.startsWith('image/') || /\.(png|jpg|jpeg|webp|gif)$/i.test(name) || /screen|shot|snap|img/i.test(name)) {
+            screenshots.push(item)
+          } else {
+            otherFiles.push(item)
+          }
+        })
+        if (emailKey) {
+          eodDetailsByEmail.set(emailKey, { recordings, screenshots, otherFiles, links: allLinks })
+        }
+      })
+    }
+  }
+
+  const realEod = realEodBase.map(e => {
+    const emailKey = (e.email || e.user?.email || '').trim().toLowerCase()
+    const extra = eodDetailsByEmail.get(emailKey)
+    return extra ? { ...e, ...extra } : e
+  })
 
   const spData = salepointRes ? (salepointRes.data || salepointRes || {}) : (existing?.salepoint || {})
   const prevRowsByEmail = new Map()
