@@ -471,11 +471,13 @@ async function syncAllFromWorkbook(dateInput = null, syncedBy = 'System', io = n
   })
   const eodCandidates = realEodBase
     .filter(e => Number(e.filesUploaded || 0) > 0 || (repFilesByEmail.get((e.email || '').trim().toLowerCase()) || 0) > 0)
-    .slice(0, 15)
+    .sort((a, b) => (repFilesByEmail.get((b.email || '').trim().toLowerCase()) || 0) - (repFilesByEmail.get((a.email || '').trim().toLowerCase()) || 0))
+    .slice(0, 25)
 
   const eodDetailsByEmail = new Map()
   if (adapter.fetchEodUser && eodCandidates.length > 0) {
     for (let i = 0; i < eodCandidates.length; i += 3) {
+      if (i > 0) await new Promise(r => setTimeout(r, 300))
       const batch = eodCandidates.slice(i, i + 3)
       const resList = await Promise.allSettled(batch.map(e => adapter.fetchEodUser(e.email || e.userId, date)))
       resList.forEach((r, idx) => {
