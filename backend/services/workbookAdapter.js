@@ -533,7 +533,7 @@ async function syncAllFromWorkbook(dateInput = null, syncedBy = 'System', io = n
           const name = String(f.originalName || f.fileName || f.name || f.assetId || 'file')
           const mime = String(f.mimeType || '').toLowerCase()
           const downloadUrl = String(f.downloadUrl || f.signedUrl || f.url || '').trim() || null
-          const item = { assetId: f.assetId || f.fileObjectId || null, name, mimeType: mime, sizeBytes: f.sizeBytes || 0, ...(downloadUrl ? { downloadUrl } : {}) }
+          const item = { assetId: f.assetId || f.fileObjectId || null, fileObjectId: f.fileObjectId || null, name, mimeType: mime, sizeBytes: f.sizeBytes || 0, ...(downloadUrl ? { downloadUrl } : {}) }
           if (mime.startsWith('audio/') || mime.startsWith('video/') || /\.(mp3|wav|m4a|ogg|aac|webm)$/i.test(name) || /voice|record|audio/i.test(name)) {
             recordings.push(item)
           } else if (mime.startsWith('image/') || /\.(png|jpg|jpeg|webp|gif)$/i.test(name) || /screen|shot|snap|img/i.test(name)) {
@@ -555,22 +555,25 @@ async function syncAllFromWorkbook(dateInput = null, syncedBy = 'System', io = n
     const emailKey = String(entry?.email || '').trim().toLowerCase()
     if (!emailKey || !isRealWorkbookEmail(emailKey)) return
     const cur = eodDetailsByEmail.get(emailKey) || { recordings: [], screenshots: [], otherFiles: [], links: [] }
-    const seenKeys = new Set(
-      [...cur.recordings, ...cur.screenshots, ...cur.otherFiles]
-        .map(f => String(f.fileObjectId || f.assetId || f.name || '').toLowerCase())
-        .filter(Boolean)
-    )
+    const seenKeys = new Set()
+    ;[...cur.recordings, ...cur.screenshots, ...cur.otherFiles].forEach(f => {
+      if (f.fileObjectId) seenKeys.add(String(f.fileObjectId).toLowerCase())
+      if (f.assetId) seenKeys.add(String(f.assetId).toLowerCase())
+      if (f.name) seenKeys.add(String(f.name).toLowerCase())
+    })
     const linkSet = new Set(cur.links || [])
     ;(entry.files || []).forEach(f => {
       if (!f || typeof f !== 'object') return
       const name = String(f.originalName || f.fileName || f.name || f.assetId || 'file')
       const key = String(f.fileObjectId || f.assetId || name).toLowerCase()
+      const altKey = String(f.assetId || '').toLowerCase()
       const dl = String(f.downloadUrl || f.signedUrl || f.url || '').trim() || null
       if (dl && /^https?:\/\//i.test(dl)) linkSet.add(dl)
-      if (seenKeys.has(key)) return
+      if (seenKeys.has(key) || (altKey && seenKeys.has(altKey))) return
       seenKeys.add(key)
+      if (altKey) seenKeys.add(altKey)
       const mime = String(f.mimeType || '').toLowerCase()
-      const item = { assetId: f.assetId || f.fileObjectId || null, name, mimeType: mime, sizeBytes: f.sizeBytes || 0, ...(dl ? { downloadUrl: dl } : {}) }
+      const item = { assetId: f.assetId || f.fileObjectId || null, fileObjectId: f.fileObjectId || null, name, mimeType: mime, sizeBytes: f.sizeBytes || 0, ...(dl ? { downloadUrl: dl } : {}) }
       if (mime.startsWith('audio/') || mime.startsWith('video/') || /\.(mp3|wav|m4a|ogg|aac|webm|mp4)$/i.test(name) || /voice|record|audio/i.test(name)) {
         cur.recordings.push(item)
       } else if (mime.startsWith('image/') || /\.(png|jpg|jpeg|webp|gif)$/i.test(name) || /screen|shot|snap|img/i.test(name)) {
