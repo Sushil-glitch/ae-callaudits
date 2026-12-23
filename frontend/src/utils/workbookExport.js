@@ -1,7 +1,8 @@
 import ExcelJS from 'exceljs'
 
 export function csvSafe(val) {
-  const s = String(val ?? '')
+  const raw = String(val ?? '').trim()
+  const s = raw === '' ? '—' : raw
   const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s
   return `"${safe.replace(/"/g, '""')}"`
 }
