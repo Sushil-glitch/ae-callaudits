@@ -1,9 +1,10 @@
 import { useState, useEffect, useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { Database, RefreshCw, Users, Phone, CheckSquare, FileText, Layers, Search, Clock, ArrowRight, Download, Printer } from 'lucide-react'
+import { Database, RefreshCw, Users, Phone, CheckSquare, FileText, Layers, Search, Clock, ArrowRight, Download, FileSpreadsheet, Printer } from 'lucide-react'
 import { useData } from '../../context/DataContext'
 import { useToast } from '../../context/ToastContext'
 import { apiFetch } from '../../services/api'
+import { downloadCsv, downloadXlsx } from '../../utils/workbookExport'
 import MetricCard from '../MetricCard'
 import FilterSelect from '../FilterSelect'
 
@@ -256,98 +257,172 @@ export default function WorkbookDataView() {
   }, [workbooks, teamFilter, q])
 
   const wbConn = store.workbook?.connection
+  const [exportingXlsx, setExportingXlsx] = useState(false)
 
-  function csvSafe(val) {
-    const s = String(val ?? '')
-    const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s
-    return `"${safe.replace(/"/g, '""')}"`
-  }
+  function buildSingleTabExport() {
+    let columns = []
+    let csvRows = []
+    let xlsxRows = []
+    let sheetName = 'WorkBook'
 
-  function handleExportCsv() {
-    let headers = []
-    let rows = []
     if (tab === 'salepoint') {
+      sheetName = 'Salepoint Calls'
       const hasPickedIntervals = filteredSalepoint.some(r => Boolean(r.pickedIntervals || r.answeredIntervals))
       const slotHdr = hasPickedIntervals ? ['11:00 (Ans)', '12:40 (Ans)', '16:40 (Ans)', '19:00 (Ans)'] : ['11:00 (Att)', '12:40 (Att)', '16:40 (Att)', '19:00 (Att)']
-      headers = ['Employee', 'Email', 'Team', ...slotHdr, 'Answered', 'Not Picked', 'Attempted', 'Answer %', 'Positive', 'Converted', 'Last Call']
-      rows = filteredSalepoint.map(r => {
+      columns = [
+        { header: 'Employee', key: 'name', type: 'text' },
+        { header: 'Email', key: 'email', type: 'text' },
+        { header: 'Team', key: 'team', type: 'text' },
+        { header: slotHdr[0], key: 's1', type: 'number' },
+        { header: slotHdr[1], key: 's2', type: 'number' },
+        { header: slotHdr[2], key: 's3', type: 'number' },
+        { header: slotHdr[3], key: 's4', type: 'number' },
+        { header: 'Answered', key: 'answered', type: 'number' },
+        { header: 'Not Picked', key: 'notPicked', type: 'number' },
+        { header: 'Attempted', key: 'attempted', type: 'number' },
+        { header: 'Answer %', key: 'answerRate', type: 'percent' },
+        { header: 'Positive', key: 'positive', type: 'number' },
+        { header: 'Converted', key: 'converted', type: 'number' },
+        { header: 'Last Call', key: 'lastCall', type: 'text' },
+      ]
+      filteredSalepoint.forEach(r => {
         const slotSrc = r.pickedIntervals || r.answeredIntervals || r.intervals || {}
-        return [
-        r.user?.name || '',
-        r.user?.email || '',
-        (r.user?.teams || []).map(t => t.name).join(' | '),
-        slotSrc.slot1100 ?? 0,
-        slotSrc.slot1240 ?? 0,
-        slotSrc.slot1640 ?? 0,
-        slotSrc.slot1900 ?? 0,
-        Number(r.pickedCount ?? Math.max(0, Number(r.totalAttempted || 0) - Number(r.notPicked || 0))),
-        r.notPicked ?? 0,
-        r.totalAttempted ?? 0,
-        `${r.answerRate ?? 0}%`,
-        r.positiveCount ?? 0,
-        r.convertedCount ?? 0,
-        formatTime(r.lastCallAt),
-      ]})
+        const ans = Number(r.pickedCount ?? Math.max(0, Number(r.totalAttempted || 0) - Number(r.notPicked || 0)))
+        const base = [
+          r.user?.name || '',
+          r.user?.email || '',
+          (r.user?.teams || []).map(t => t.name).join(' | '),
+          Number(slotSrc.slot1100 ?? 0),
+          Number(slotSrc.slot1240 ?? 0),
+          Number(slotSrc.slot1640 ?? 0),
+          Number(slotSrc.slot1900 ?? 0),
+          ans,
+          Number(r.notPicked ?? 0),
+          Number(r.totalAttempted ?? 0),
+        ]
+        csvRows.push([...base, `${r.answerRate ?? 0}%`, Number(r.positiveCount ?? 0), Number(r.convertedCount ?? 0), formatTime(r.lastCallAt)])
+        xlsxRows.push([...base, Number(r.answerRate ?? 0), Number(r.positiveCount ?? 0), Number(r.convertedCount ?? 0), formatTime(r.lastCallAt)])
+      })
     } else if (tab === 'reports') {
-      headers = ['Employee', 'Email', 'Team', 'Status', 'Cells Updated', 'Calls Attempted', 'Submitted At']
-      rows = filteredReports.map(r => {
+      sheetName = 'EOD & Reports'
+      columns = [
+        { header: 'Employee', key: 'name', type: 'text' },
+        { header: 'Email', key: 'email', type: 'text' },
+        { header: 'Team', key: 'team', type: 'text' },
+        { header: 'Status', key: 'status', type: 'text', align: 'center' },
+        { header: 'Cells Updated', key: 'cells', type: 'number' },
+        { header: 'Calls Attempted', key: 'calls', type: 'number' },
+        { header: 'Submitted At', key: 'submittedAt', type: 'text' },
+      ]
+      filteredReports.forEach(r => {
         const eodItem = r.eodIntelligence || eodByUserId.get(r.user?.id)
-        return [
+        const row = [
           r.user?.name || '',
           r.user?.email || '',
           (r.user?.teams || []).map(t => t.name).join(' | '),
           r.status || 'NOT_SUBMITTED',
-          eodItem?.systemAudit?.totalCellsUpdated ?? 0,
-          eodItem?.systemAudit?.callMetrics?.totalCallsAttempted ?? 0,
+          Number(eodItem?.systemAudit?.totalCellsUpdated ?? 0),
+          Number(eodItem?.systemAudit?.callMetrics?.totalCallsAttempted ?? 0),
           formatTime(r.submittedAt),
         ]
+        csvRows.push(row)
+        xlsxRows.push(row)
       })
     } else if (tab === 'tasks') {
-      headers = ['Title', 'Assigned To', 'Assigned By', 'Priority', 'Status', 'Due Date']
-      rows = filteredTasks.map(t => [
-        t.title || '',
-        t.assignedTo?.name || '',
-        t.assignedBy?.name || '',
-        t.priority || '',
-        t.status || '',
-        t.dueDate ? String(t.dueDate).slice(0, 10) : '',
-      ])
+      sheetName = 'Tasks'
+      columns = [
+        { header: 'Title', key: 'title', type: 'text' },
+        { header: 'Assigned To', key: 'assignedTo', type: 'text' },
+        { header: 'Assigned By', key: 'assignedBy', type: 'text' },
+        { header: 'Priority', key: 'priority', type: 'text', align: 'center' },
+        { header: 'Status', key: 'status', type: 'text', align: 'center' },
+        { header: 'Due Date', key: 'dueDate', type: 'date' },
+      ]
+      filteredTasks.forEach(t => {
+        const row = [
+          t.title || '',
+          t.assignedTo?.name || '',
+          t.assignedBy?.name || '',
+          t.priority || '',
+          t.status || '',
+          t.dueDate ? String(t.dueDate).slice(0, 10) : '',
+        ]
+        csvRows.push(row)
+        xlsxRows.push(row)
+      })
     } else if (tab === 'org') {
-      headers = ['Name', 'Email', 'Teams', 'System Role', 'Status']
-      rows = filteredUsers.map(u => [
-        u.name || '',
-        u.email || '',
-        (u.teams || []).map(t => t.name).join(' | '),
-        u.systemRole || '',
-        u.status || '',
-      ])
+      sheetName = 'Teams & Users'
+      columns = [
+        { header: 'Name', key: 'name', type: 'text' },
+        { header: 'Email', key: 'email', type: 'text' },
+        { header: 'Teams', key: 'teams', type: 'text' },
+        { header: 'System Role', key: 'role', type: 'text', align: 'center' },
+        { header: 'Status', key: 'status', type: 'text', align: 'center' },
+      ]
+      filteredUsers.forEach(u => {
+        const row = [
+          u.name || '',
+          u.email || '',
+          (u.teams || []).map(t => t.name).join(' | '),
+          u.systemRole || '',
+          u.status || '',
+        ]
+        csvRows.push(row)
+        xlsxRows.push(row)
+      })
     } else {
-      headers = ['Title', 'Team', 'Owner', 'Rows', 'Updated At']
-      rows = filteredWorkbooks.map(w => [
-        w.title || '',
-        w.styles?.teamName || '',
-        w.owner?.name || '',
-        w._count?.rows ?? w.rowCount ?? 0,
-        formatTime(w.updatedAt),
-      ])
+      sheetName = 'Workbooks'
+      columns = [
+        { header: 'Title', key: 'title', type: 'text' },
+        { header: 'Team', key: 'team', type: 'text' },
+        { header: 'Owner', key: 'owner', type: 'text' },
+        { header: 'Rows', key: 'rows', type: 'number' },
+        { header: 'Updated At', key: 'updatedAt', type: 'text' },
+      ]
+      filteredWorkbooks.forEach(w => {
+        const row = [
+          w.title || '',
+          w.styles?.teamName || '',
+          w.owner?.name || '',
+          Number(w._count?.rows ?? w.rowCount ?? 0),
+          formatTime(w.updatedAt),
+        ]
+        csvRows.push(row)
+        xlsxRows.push(row)
+      })
     }
 
-    if (rows.length === 0) {
+    return { columns, csvHeaders: columns.map(c => c.header), csvRows, xlsxRows, sheetName }
+  }
+
+  function handleExportCsv() {
+    const { csvHeaders, csvRows } = buildSingleTabExport()
+    if (csvRows.length === 0) {
       addToast('No rows match the current filter to export.', 'warning')
       return
     }
-    const csv = [headers.map(csvSafe).join(','), ...rows.map(r => r.map(csvSafe).join(','))].join('\n')
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `workbook-${tab}-${selectedDate}.csv`
-    a.click()
-    URL.revokeObjectURL(url)
-    addToast(`Exported ${rows.length} rows to CSV!`, 'success')
+    downloadCsv(`workbook-${tab}-${selectedDate}.csv`, csvHeaders, csvRows)
+    addToast(`Exported ${csvRows.length} rows to CSV!`, 'success')
   }
 
-  async function handleExportRangeCsv() {
+  async function handleExportXlsx() {
+    const { columns, xlsxRows, sheetName } = buildSingleTabExport()
+    if (xlsxRows.length === 0) {
+      addToast('No rows match the current filter to export.', 'warning')
+      return
+    }
+    setExportingXlsx(true)
+    try {
+      await downloadXlsx(`workbook-${tab}-${selectedDate}.xlsx`, sheetName, columns, xlsxRows)
+      addToast(`Exported ${xlsxRows.length} rows to Excel (.xlsx)!`, 'success')
+    } catch (err) {
+      addToast(err.message || 'Failed to export Excel file.', 'error')
+    } finally {
+      setExportingXlsx(false)
+    }
+  }
+
+  async function handleExportRange(format = 'csv') {
     if (!rangeFrom || !rangeTo || rangeFrom > rangeTo) {
       addToast('Select a valid From and To date range.', 'warning')
       return
@@ -366,29 +441,45 @@ export default function WorkbookDataView() {
         addToast(`No synced WorkBook data found between ${rangeFrom} and ${rangeTo}.`, 'warning')
         return
       }
-      const headers = [
-        'Date', 'Employee', 'Email', 'Team',
-        'Attempted', 'Answered', 'Not Picked', 'Answer %',
-        'POS (Positive)', 'COS (Converted)',
-        'Report Status', 'Cells Updated', 'Sheets Worked', 'Files Uploaded', 'Data Added',
+      const columns = [
+        { header: 'Date', key: 'date', type: 'date' },
+        { header: 'Employee', key: 'name', type: 'text' },
+        { header: 'Email', key: 'email', type: 'text' },
+        { header: 'Team', key: 'team', type: 'text' },
+        { header: 'Attempted', key: 'attempted', type: 'number' },
+        { header: 'Answered', key: 'answered', type: 'number' },
+        { header: 'Not Picked', key: 'notPicked', type: 'number' },
+        { header: 'Answer %', key: 'answerRate', type: 'percent' },
+        { header: 'POS (Positive)', key: 'positive', type: 'number' },
+        { header: 'COS (Converted)', key: 'converted', type: 'number' },
+        { header: 'Report Status', key: 'reportStatus', type: 'text', align: 'center' },
+        { header: 'Cells Updated', key: 'cellsEdited', type: 'number' },
+        { header: 'Sheets Worked', key: 'sheetsWorked', type: 'number' },
+        { header: 'Files Uploaded', key: 'filesUploaded', type: 'number' },
+        { header: 'Data Added', key: 'dataAdded', type: 'text', align: 'center' },
       ]
-      const csvRows = list.map(r => [
-        r.date, r.name, r.email, r.team || '—',
-        r.attempted, r.answered, r.notPicked, `${r.answerRate}%`,
-        r.positive, r.converted,
-        r.reportStatus, r.cellsEdited, r.sheetsWorked, r.filesUploaded, r.dataAdded,
-      ])
-      const csv = [headers.map(csvSafe).join(','), ...csvRows.map(r => r.map(csvSafe).join(','))].join('\n')
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `workbook-daywise-${rangeFrom}-to-${rangeTo}.csv`
-      a.click()
-      URL.revokeObjectURL(url)
-      addToast(`Exported ${list.length} daywise rows (${res.daysCount} synced day(s))!`, 'success')
+      if (format === 'xlsx') {
+        const xlsxRows = list.map(r => [
+          r.date, r.name, r.email, r.team || '—',
+          Number(r.attempted ?? 0), Number(r.answered ?? 0), Number(r.notPicked ?? 0), Number(r.answerRate ?? 0),
+          Number(r.positive ?? 0), Number(r.converted ?? 0),
+          r.reportStatus, Number(r.cellsEdited ?? 0), Number(r.sheetsWorked ?? 0), Number(r.filesUploaded ?? 0), r.dataAdded,
+        ])
+        await downloadXlsx(`workbook-daywise-${rangeFrom}-to-${rangeTo}.xlsx`, 'Daywise Report', columns, xlsxRows)
+        addToast(`Exported ${list.length} daywise rows to Excel (.xlsx)!`, 'success')
+      } else {
+        const csvHeaders = columns.map(c => c.header)
+        const csvRows = list.map(r => [
+          r.date, r.name, r.email, r.team || '—',
+          r.attempted, r.answered, r.notPicked, `${r.answerRate}%`,
+          r.positive, r.converted,
+          r.reportStatus, r.cellsEdited, r.sheetsWorked, r.filesUploaded, r.dataAdded,
+        ])
+        downloadCsv(`workbook-daywise-${rangeFrom}-to-${rangeTo}.csv`, csvHeaders, csvRows)
+        addToast(`Exported ${list.length} daywise rows (${res.daysCount} synced day(s))!`, 'success')
+      }
     } catch (err) {
-      addToast(err.message || 'Failed to export date-range CSV.', 'error')
+      addToast(err.message || 'Failed to export date-range report.', 'error')
     } finally {
       setExportingRange(false)
     }
@@ -420,6 +511,9 @@ export default function WorkbookDataView() {
           <button className="btn btn-outline btn-sm" onClick={handleExportCsv} disabled={!snapshot}>
             <Download size={14} /> Export CSV
           </button>
+          <button className="btn btn-outline btn-sm" onClick={handleExportXlsx} disabled={!snapshot || exportingXlsx}>
+            <FileSpreadsheet size={14} /> {exportingXlsx ? 'Exporting...' : 'Export Excel'}
+          </button>
           <button className="btn btn-outline btn-sm" onClick={() => window.print()}>
             <Printer size={14} /> Print / PDF
           </button>
@@ -434,8 +528,11 @@ export default function WorkbookDataView() {
           <input type="date" style={{ width: 'auto' }} value={rangeFrom} onChange={e => setRangeFrom(e.target.value)} aria-label="Range from date" />
           <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>to</span>
           <input type="date" style={{ width: 'auto' }} value={rangeTo} onChange={e => setRangeTo(e.target.value)} aria-label="Range to date" />
-          <button type="button" className="btn btn-primary btn-sm" style={{ whiteSpace: 'nowrap' }} onClick={handleExportRangeCsv} disabled={exportingRange}>
+          <button type="button" className="btn btn-primary btn-sm" style={{ whiteSpace: 'nowrap' }} onClick={() => handleExportRange('csv')} disabled={exportingRange}>
             <Download size={14} /> {exportingRange ? 'Exporting...' : 'Export Range CSV'}
+          </button>
+          <button type="button" className="btn btn-outline btn-sm" style={{ whiteSpace: 'nowrap' }} onClick={() => handleExportRange('xlsx')} disabled={exportingRange}>
+            <FileSpreadsheet size={14} /> {exportingRange ? 'Exporting...' : 'Export Range Excel'}
           </button>
         </div>
       </div>
