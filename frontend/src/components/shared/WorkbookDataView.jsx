@@ -431,10 +431,10 @@ export default function WorkbookDataView() {
           Multi-Day Report Export (Daywise Calls, Answered, POS, COS &amp; EOD Status)
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <input type="date" value={rangeFrom} onChange={e => setRangeFrom(e.target.value)} aria-label="Range from date" />
+          <input type="date" style={{ width: 'auto' }} value={rangeFrom} onChange={e => setRangeFrom(e.target.value)} aria-label="Range from date" />
           <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>to</span>
-          <input type="date" value={rangeTo} onChange={e => setRangeTo(e.target.value)} aria-label="Range to date" />
-          <button type="button" className="btn btn-primary btn-sm" onClick={handleExportRangeCsv} disabled={exportingRange}>
+          <input type="date" style={{ width: 'auto' }} value={rangeTo} onChange={e => setRangeTo(e.target.value)} aria-label="Range to date" />
+          <button type="button" className="btn btn-primary btn-sm" style={{ whiteSpace: 'nowrap' }} onClick={handleExportRangeCsv} disabled={exportingRange}>
             <Download size={14} /> {exportingRange ? 'Exporting...' : 'Export Range CSV'}
           </button>
         </div>
