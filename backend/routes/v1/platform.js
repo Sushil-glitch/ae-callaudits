@@ -180,6 +180,20 @@ workbookRouter.get('/range', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER'),
       orderBy: { syncDate: 'asc' },
     })
     const snapByDate = new Map(snapshots.map(s => [s.syncDate, s]))
+    const callersOnly = req.query.callersOnly !== 'false'
+
+    // Build calling roster from all snapshots in range (keeps callers visible even on 0-call days; hides Tech/non-callers)
+    const callerKeys = new Set()
+    snapshots.forEach(snap => {
+      const spRows = Array.isArray(snap.salepoint?.rows) ? snap.salepoint.rows : []
+      spRows.forEach(r => {
+        const em = (r.user?.email || '').trim().toLowerCase()
+        if (!isRealWorkbookEmail(em) || em === 'admin@workbook.local') return
+        if (Number(r.totalAttempted ?? r.cumulative?.totalSinceMorning ?? 0) > 0) {
+          callerKeys.add(em)
+        }
+      })
+    })
 
     const allDates = []
     const curDt = new Date(`${from}T00:00:00Z`)
@@ -314,10 +328,16 @@ workbookRouter.get('/range', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER'),
         return
       }
 
-      const dayRows = Array.from(byKey.values()).map(row => {
+      let dayRows = Array.from(byKey.values()).map(row => {
         const dataAdded = row.attempted > 0 || row.cellsEdited > 0 || row.sheetsWorked > 0 || (row.reportStatus && row.reportStatus !== 'NOT_SUBMITTED')
         return { ...row, dataAdded: dataAdded ? 'Yes' : 'No' }
       })
+      if (callersOnly && callerKeys.size > 0) {
+        dayRows = dayRows.filter(row => {
+          const em = (row.email || '').trim().toLowerCase()
+          return row.attempted > 0 || callerKeys.has(em)
+        })
+      }
       dayRows.sort((a, b) => {
         const rank = (x) => (x.attempted > 0 ? 0 : x.dataAdded === 'Yes' ? 1 : 2)
         return rank(a) - rank(b) || b.attempted - a.attempted || b.answered - a.answered || (a.name || '').localeCompare(b.name || '')

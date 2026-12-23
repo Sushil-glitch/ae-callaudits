@@ -80,7 +80,7 @@ export default function WorkbookDataView() {
   const [tab, setTab] = useState('salepoint')
   const [search, setSearch] = useState('')
   const [teamFilter, setTeamFilter] = useState('ALL')
-  const [activeOnly, setActiveOnly] = useState(false)
+  const [activeOnly, setActiveOnly] = useState(true)
   const [teamMembersOnly, setTeamMembersOnly] = useState(true)
   const [taskStatus, setTaskStatus] = useState('ALL')
   const [loading, setLoading] = useState(false)
