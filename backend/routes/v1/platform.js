@@ -293,9 +293,9 @@ workbookRouter.get('/range', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER'),
         const shots = Array.isArray(e.screenshots) ? e.screenshots : []
         const links = Array.isArray(e.links) ? e.links : []
         cur.recordingsCount = recs.length
-        cur.recordings = recs.map(x => x.name).filter(Boolean).join(' | ')
+        cur.recordings = recs.map(x => x.downloadUrl ? `${x.name} (${x.downloadUrl})` : x.name).filter(Boolean).join(' | ')
         cur.screenshotsCount = shots.length
-        cur.screenshots = shots.map(x => x.name).filter(Boolean).join(' | ')
+        cur.screenshots = shots.map(x => x.downloadUrl ? `${x.name} (${x.downloadUrl})` : x.name).filter(Boolean).join(' | ')
         cur.proofLinks = links.map(l => typeof l === 'string' ? l : (l?.url || '')).filter(Boolean).join(' | ')
         if (e.eodStatus && cur.reportStatus === 'NOT_SUBMITTED') cur.reportStatus = e.eodStatus
         byKey.set(k, cur)

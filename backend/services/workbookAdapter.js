@@ -106,6 +106,10 @@ class ExternalWorkbookAdapter {
     return this.request(`/eod/user/${encodeURIComponent(identifier)}?date=${encodeURIComponent(date)}`)
   }
 
+  async fetchSalepointAttachments(date) {
+    return this.request(`/salepoint/attachments?date=${encodeURIComponent(date)}`)
+  }
+
   async fetchTasks() {
     return this.request('/tasks')
   }
@@ -428,7 +432,11 @@ async function syncAllFromWorkbook(dateInput = null, syncedBy = 'System', io = n
 
   const batch1 = await Promise.allSettled([adapter.fetchUsers(), adapter.fetchTeams()])
   const batch2 = await Promise.allSettled([adapter.fetchWorkbooks(), adapter.fetchSalepoint(date), adapter.fetchReports(date, true)])
-  const batch3 = await Promise.allSettled([adapter.fetchEod(date), adapter.fetchTasks()])
+  const batch3 = await Promise.allSettled([
+    adapter.fetchEod(date),
+    adapter.fetchTasks(),
+    adapter.fetchSalepointAttachments ? adapter.fetchSalepointAttachments(date) : Promise.resolve(null),
+  ])
   const settled = [...batch1, ...batch2, ...batch3]
 
   const allFailed = settled.every(r => r.status === 'rejected')
@@ -446,6 +454,7 @@ async function syncAllFromWorkbook(dateInput = null, syncedBy = 'System', io = n
   const reportsRes = settled[4].status === 'fulfilled' ? settled[4].value : null
   const eodRes = settled[5].status === 'fulfilled' ? settled[5].value : null
   const tasksRes = settled[6].status === 'fulfilled' ? settled[6].value : null
+  const spAttRes = settled[7]?.status === 'fulfilled' ? settled[7].value : null
 
   const rawUsers = usersRes?.data || existing?.users || []
   const rawTeams = teamsRes?.data || existing?.teams || []
@@ -499,6 +508,7 @@ async function syncAllFromWorkbook(dateInput = null, syncedBy = 'System', io = n
           const u = typeof l === 'string' ? l.trim() : String(l?.downloadUrl || l?.signedUrl || l?.url || l?.href || '').trim()
           if (u && /^https?:\/\//i.test(u)) linkSet.add(u)
         }
+        ;(d.uploadedFiles || []).forEach(f => { pushFile(f); pushLink(f) })
         ;(d.userReport?.tasksData || []).forEach(td => {
           ;(td.externalFiles || []).forEach(f => { pushFile(f); pushLink(f) })
           ;(td.links || []).forEach(pushLink)
@@ -538,6 +548,40 @@ async function syncAllFromWorkbook(dateInput = null, syncedBy = 'System', io = n
       })
     }
   }
+
+  // Merge bulk /salepoint/attachments byUser files (with public signed downloadUrl)
+  const spAttByUser = Array.isArray(spAttRes?.byUser) ? spAttRes.byUser : (Array.isArray(spAttRes?.data?.byUser) ? spAttRes.data.byUser : [])
+  spAttByUser.forEach(entry => {
+    const emailKey = String(entry?.email || '').trim().toLowerCase()
+    if (!emailKey || !isRealWorkbookEmail(emailKey)) return
+    const cur = eodDetailsByEmail.get(emailKey) || { recordings: [], screenshots: [], otherFiles: [], links: [] }
+    const seenKeys = new Set(
+      [...cur.recordings, ...cur.screenshots, ...cur.otherFiles]
+        .map(f => String(f.fileObjectId || f.assetId || f.name || '').toLowerCase())
+        .filter(Boolean)
+    )
+    const linkSet = new Set(cur.links || [])
+    ;(entry.files || []).forEach(f => {
+      if (!f || typeof f !== 'object') return
+      const name = String(f.originalName || f.fileName || f.name || f.assetId || 'file')
+      const key = String(f.fileObjectId || f.assetId || name).toLowerCase()
+      const dl = String(f.downloadUrl || f.signedUrl || f.url || '').trim() || null
+      if (dl && /^https?:\/\//i.test(dl)) linkSet.add(dl)
+      if (seenKeys.has(key)) return
+      seenKeys.add(key)
+      const mime = String(f.mimeType || '').toLowerCase()
+      const item = { assetId: f.assetId || f.fileObjectId || null, name, mimeType: mime, sizeBytes: f.sizeBytes || 0, ...(dl ? { downloadUrl: dl } : {}) }
+      if (mime.startsWith('audio/') || mime.startsWith('video/') || /\.(mp3|wav|m4a|ogg|aac|webm|mp4)$/i.test(name) || /voice|record|audio/i.test(name)) {
+        cur.recordings.push(item)
+      } else if (mime.startsWith('image/') || /\.(png|jpg|jpeg|webp|gif)$/i.test(name) || /screen|shot|snap|img/i.test(name)) {
+        cur.screenshots.push(item)
+      } else {
+        cur.otherFiles.push(item)
+      }
+    })
+    cur.links = Array.from(linkSet)
+    eodDetailsByEmail.set(emailKey, cur)
+  })
 
   const realEod = realEodBase.map(e => {
     const emailKey = (e.email || e.user?.email || '').trim().toLowerCase()
