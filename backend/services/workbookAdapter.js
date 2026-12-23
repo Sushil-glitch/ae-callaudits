@@ -483,14 +483,21 @@ async function syncAllFromWorkbook(dateInput = null, syncedBy = 'System', io = n
         const d = r.value?.data || {}
         const emailKey = (batch[idx].email || d.user?.email || '').trim().toLowerCase()
         const allFiles = []
-        const allLinks = []
+        const linkSet = new Set()
+        const pushLink = (l) => {
+          const u = typeof l === 'string' ? l.trim() : String(l?.url || l?.href || '').trim()
+          if (u && /^https?:\/\//i.test(u)) linkSet.add(u)
+        }
         ;(d.userReport?.tasksData || []).forEach(td => {
           ;(td.externalFiles || []).forEach(f => allFiles.push(f))
-          ;(td.links || []).forEach(l => allLinks.push(l))
+          ;(td.links || []).forEach(pushLink)
         })
+        ;(d.userReport?.attachments || []).forEach(att => pushLink(att))
         ;(d.checklistProofs || []).forEach(cp => {
           if (cp?.assetId || cp?.originalName) allFiles.push(cp)
+          pushLink(cp)
         })
+        const allLinks = Array.from(linkSet)
         const recordings = []
         const screenshots = []
         const otherFiles = []

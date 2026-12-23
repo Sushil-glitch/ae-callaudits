@@ -316,12 +316,14 @@ export default function WorkbookDataView() {
         { header: 'Recordings', key: 'recordings', type: 'text' },
         { header: 'Screenshots Count', key: 'shotCount', type: 'number' },
         { header: 'Screenshots', key: 'screenshots', type: 'text' },
+        { header: 'Proof Links', key: 'proofLinks', type: 'text' },
         { header: 'Submitted At', key: 'submittedAt', type: 'text' },
       ]
       filteredReports.forEach(r => {
         const eodItem = r.eodIntelligence || eodByUserId.get(r.user?.id)
         const recs = Array.isArray(eodItem?.recordings) ? eodItem.recordings : []
         const shots = Array.isArray(eodItem?.screenshots) ? eodItem.screenshots : []
+        const links = Array.isArray(eodItem?.links) ? eodItem.links : []
         const row = [
           r.user?.name || '',
           r.user?.email || '',
@@ -333,6 +335,7 @@ export default function WorkbookDataView() {
           recs.map(x => x.name).join(' | '),
           shots.length,
           shots.map(x => x.name).join(' | '),
+          links.map(l => typeof l === 'string' ? l : (l?.url || '')).filter(Boolean).join(' | '),
           formatTime(r.submittedAt),
         ]
         csvRows.push(row)
@@ -470,6 +473,7 @@ export default function WorkbookDataView() {
         { header: 'Recordings', key: 'recordings', type: 'text' },
         { header: 'Screenshots Count', key: 'screenshotsCount', type: 'number' },
         { header: 'Screenshots', key: 'screenshots', type: 'text' },
+        { header: 'Proof Links', key: 'proofLinks', type: 'text' },
         { header: 'Data Added', key: 'dataAdded', type: 'text', align: 'center' },
       ]
       if (format === 'xlsx') {
@@ -480,6 +484,7 @@ export default function WorkbookDataView() {
           r.reportStatus, Number(r.cellsEdited ?? 0), Number(r.sheetsWorked ?? 0), Number(r.filesUploaded ?? 0),
           Number(r.recordingsCount ?? 0), r.recordings || '—',
           Number(r.screenshotsCount ?? 0), r.screenshots || '—',
+          r.proofLinks || '—',
           r.dataAdded,
         ])
         await downloadXlsx(`workbook-daywise-${rangeFrom}-to-${rangeTo}.xlsx`, 'Daywise Report', columns, xlsxRows)
@@ -493,6 +498,7 @@ export default function WorkbookDataView() {
           r.reportStatus, r.cellsEdited, r.sheetsWorked, r.filesUploaded,
           Number(r.recordingsCount ?? 0), r.recordings || '—',
           Number(r.screenshotsCount ?? 0), r.screenshots || '—',
+          r.proofLinks || '—',
           r.dataAdded,
         ])
         downloadCsv(`workbook-daywise-${rangeFrom}-to-${rangeTo}.csv`, csvHeaders, csvRows)
@@ -787,18 +793,20 @@ export default function WorkbookDataView() {
                     <th>Calls Attempted</th>
                     <th>Recordings</th>
                     <th>Screenshots</th>
+                    <th>Proof Links</th>
                     <th>Verdict</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredReports.length === 0 ? (
-                    <tr><td colSpan="11" className="tbl-empty">No report or EOD records match the current filter.</td></tr>
+                    <tr><td colSpan="12" className="tbl-empty">No report or EOD records match the current filter.</td></tr>
                   ) : filteredReports.map((r, i) => {
                     const eod = r.eodIntelligence || eodByUserId.get(r.user?.id) || {}
                     const sys = eod.systemAudit || {}
                     const calls = sys.callMetrics?.totalCallsAttempted ?? 0
                     const recs = Array.isArray(eod.recordings) ? eod.recordings : []
                     const shots = Array.isArray(eod.screenshots) ? eod.screenshots : []
+                    const links = (Array.isArray(eod.links) ? eod.links : []).map(l => typeof l === 'string' ? l : (l?.url || '')).filter(Boolean)
                     return (
                       <tr key={r.user?.id || i}>
                         <td>
@@ -824,6 +832,18 @@ export default function WorkbookDataView() {
                         <td style={{ fontSize: 12, maxWidth: 180 }}>
                           {shots.length > 0 ? (
                             <span title={shots.map(x => x.name).join(', ')}>{shots.length}: {shots[0].name}{shots.length > 1 ? ` +${shots.length - 1}` : ''}</span>
+                          ) : '—'}
+                        </td>
+                        <td style={{ fontSize: 12 }}>
+                          {links.length > 0 ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                              {links.slice(0, 2).map((u, idx) => (
+                                <a key={idx} href={u} target="_blank" rel="noreferrer" style={{ color: 'var(--primary)', textDecoration: 'underline' }}>
+                                  Proof {idx + 1}
+                                </a>
+                              ))}
+                              {links.length > 2 && <span style={{ color: 'var(--text-muted)' }}>+{links.length - 2} more</span>}
+                            </div>
                           ) : '—'}
                         </td>
                         <td style={{ fontSize: 12 }}>{eod.reconciliationVerdict || '—'}</td>

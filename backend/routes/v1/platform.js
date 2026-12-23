@@ -212,6 +212,7 @@ workbookRouter.get('/range', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER'),
           recordings: '',
           screenshotsCount: 0,
           screenshots: '',
+          proofLinks: '',
           dataAdded: 'Not Available',
         })
         return
@@ -250,6 +251,7 @@ workbookRouter.get('/range', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER'),
           recordings: '',
           screenshotsCount: 0,
           screenshots: '',
+          proofLinks: '',
         })
       })
 
@@ -264,7 +266,7 @@ workbookRouter.get('/range', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER'),
           team: (r.user?.teams || []).map(t => t.name).join(' | '),
           attempted: 0, answered: 0, notPicked: 0, answerRate: 0, positive: 0, converted: 0,
           reportStatus: 'NOT_SUBMITTED', cellsEdited: 0, sheetsWorked: 0, filesUploaded: 0,
-          recordingsCount: 0, recordings: '', screenshotsCount: 0, screenshots: '',
+          recordingsCount: 0, recordings: '', screenshotsCount: 0, screenshots: '', proofLinks: '',
         }
         cur.reportStatus = r.status || cur.reportStatus
         cur.filesUploaded = Math.max(cur.filesUploaded, Number(r.attachmentStats?.filesCount ?? 0))
@@ -282,17 +284,19 @@ workbookRouter.get('/range', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER'),
           team: '',
           attempted: 0, answered: 0, notPicked: 0, answerRate: 0, positive: 0, converted: 0,
           reportStatus: e.eodStatus || 'NOT_SUBMITTED', cellsEdited: 0, sheetsWorked: 0, filesUploaded: 0,
-          recordingsCount: 0, recordings: '', screenshotsCount: 0, screenshots: '',
+          recordingsCount: 0, recordings: '', screenshotsCount: 0, screenshots: '', proofLinks: '',
         }
         cur.cellsEdited = Number(e.cellsEdited ?? cur.cellsEdited ?? 0)
         cur.sheetsWorked = Number(e.sheetsWorked ?? cur.sheetsWorked ?? 0)
         cur.filesUploaded = Math.max(cur.filesUploaded, Number(e.filesUploaded ?? 0))
         const recs = Array.isArray(e.recordings) ? e.recordings : []
         const shots = Array.isArray(e.screenshots) ? e.screenshots : []
+        const links = Array.isArray(e.links) ? e.links : []
         cur.recordingsCount = recs.length
         cur.recordings = recs.map(x => x.name).filter(Boolean).join(' | ')
         cur.screenshotsCount = shots.length
         cur.screenshots = shots.map(x => x.name).filter(Boolean).join(' | ')
+        cur.proofLinks = links.map(l => typeof l === 'string' ? l : (l?.url || '')).filter(Boolean).join(' | ')
         if (e.eodStatus && cur.reportStatus === 'NOT_SUBMITTED') cur.reportStatus = e.eodStatus
         byKey.set(k, cur)
       })
@@ -305,7 +309,7 @@ workbookRouter.get('/range', requireAuth, requireRole('SUPER_ADMIN', 'MANAGER'),
           team: '—',
           attempted: 0, answered: 0, notPicked: 0, answerRate: 0, positive: 0, converted: 0,
           reportStatus: 'Not Available', cellsEdited: 0, sheetsWorked: 0, filesUploaded: 0,
-          recordingsCount: 0, recordings: '', screenshotsCount: 0, screenshots: '', dataAdded: 'Not Available',
+          recordingsCount: 0, recordings: '', screenshotsCount: 0, screenshots: '', proofLinks: '', dataAdded: 'Not Available',
         })
         return
       }
