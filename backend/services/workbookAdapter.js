@@ -485,22 +485,34 @@ async function syncAllFromWorkbook(dateInput = null, syncedBy = 'System', io = n
         const d = r.value?.data || {}
         const emailKey = (batch[idx].email || d.user?.email || '').trim().toLowerCase()
         const allFiles = []
+        const seenFileKeys = new Set()
+        const pushFile = (f) => {
+          if (!f || typeof f !== 'object') return
+          const fName = String(f.originalName || f.fileName || f.name || f.assetId || '').trim()
+          const fKey = (f.fileObjectId || f.assetId || fName).toLowerCase()
+          if (fKey && seenFileKeys.has(fKey)) return
+          if (fKey) seenFileKeys.add(fKey)
+          allFiles.push(f)
+        }
         const linkSet = new Set()
         const pushLink = (l) => {
-          const u = typeof l === 'string' ? l.trim() : String(l?.url || l?.href || '').trim()
+          const u = typeof l === 'string' ? l.trim() : String(l?.downloadUrl || l?.signedUrl || l?.url || l?.href || '').trim()
           if (u && /^https?:\/\//i.test(u)) linkSet.add(u)
         }
         ;(d.userReport?.tasksData || []).forEach(td => {
-          ;(td.externalFiles || []).forEach(f => allFiles.push(f))
+          ;(td.externalFiles || []).forEach(f => { pushFile(f); pushLink(f) })
           ;(td.links || []).forEach(pushLink)
         })
-        ;(d.userReport?.externalFiles || []).forEach(f => allFiles.push(f))
+        ;(d.userReport?.externalFiles || []).forEach(f => { pushFile(f); pushLink(f) })
         ;(d.userReport?.links || []).forEach(pushLink)
-        ;(d.userReport?.attachments || []).forEach(att => pushLink(att))
-        ;(d.externalFiles || []).forEach(f => allFiles.push(f))
+        ;(d.userReport?.attachments || []).forEach(att => { pushFile(att); pushLink(att) })
+        ;(d.externalFiles || []).forEach(f => { pushFile(f); pushLink(f) })
+        ;(d.attachments || []).forEach(f => { pushFile(f); pushLink(f) })
+        ;(d.salepointAttachments || []).forEach(f => { pushFile(f); pushLink(f) })
+        ;(d.files || []).forEach(f => { pushFile(f); pushLink(f) })
         ;(d.links || []).forEach(pushLink)
         ;(d.checklistProofs || []).forEach(cp => {
-          if (cp?.assetId || cp?.originalName) allFiles.push(cp)
+          if (cp?.assetId || cp?.originalName) pushFile(cp)
           pushLink(cp)
         })
         const allLinks = Array.from(linkSet)
@@ -508,9 +520,10 @@ async function syncAllFromWorkbook(dateInput = null, syncedBy = 'System', io = n
         const screenshots = []
         const otherFiles = []
         allFiles.forEach(f => {
-          const name = String(f.originalName || f.name || f.assetId || 'file')
+          const name = String(f.originalName || f.fileName || f.name || f.assetId || 'file')
           const mime = String(f.mimeType || '').toLowerCase()
-          const item = { assetId: f.assetId || f.fileObjectId || null, name, mimeType: mime, sizeBytes: f.sizeBytes || 0 }
+          const downloadUrl = String(f.downloadUrl || f.signedUrl || f.url || '').trim() || null
+          const item = { assetId: f.assetId || f.fileObjectId || null, name, mimeType: mime, sizeBytes: f.sizeBytes || 0, ...(downloadUrl ? { downloadUrl } : {}) }
           if (mime.startsWith('audio/') || mime.startsWith('video/') || /\.(mp3|wav|m4a|ogg|aac|webm)$/i.test(name) || /voice|record|audio/i.test(name)) {
             recordings.push(item)
           } else if (mime.startsWith('image/') || /\.(png|jpg|jpeg|webp|gif)$/i.test(name) || /screen|shot|snap|img/i.test(name)) {
