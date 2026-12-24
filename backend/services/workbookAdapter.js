@@ -650,14 +650,29 @@ function distributePickedByIntervals(picked, intervals = {}) {
 
       let pickedIntervals
       if (!need1100 && !need1240 && !need1640 && cp.at1100 !== undefined) {
-        const s1100 = cp.at1100 ?? 0
-        const c1240 = cp.at1240 ?? (isTodayIst && nowMin <= 12 * 60 + 45 ? picked : s1100)
-        const s1240 = Math.max(0, c1240 - s1100)
-        const c1640 = cp.at1640 ?? (isTodayIst && nowMin <= 16 * 60 + 45 ? picked : c1240)
-        const s1640 = Math.max(0, c1640 - c1240)
-        const c1900 = cp.at1900 ?? (isTodayIst && nowMin > 16 * 60 + 45 ? picked : c1640)
-        const s1900 = Math.max(0, c1900 - c1640)
-        pickedIntervals = { slot1100: s1100, slot1240: s1240, slot1640: s1640, slot1900: s1900 }
+        const s1100 = Math.min(picked, Math.max(0, cp.at1100 ?? 0))
+        const rawC1240 = cp.at1240 ?? (isTodayIst && nowMin <= 12 * 60 + 45 ? picked : s1100)
+        const c1240 = Math.min(picked, Math.max(s1100, rawC1240))
+        const s1240 = c1240 - s1100
+        const rawC1640 = cp.at1640 ?? (isTodayIst && nowMin <= 16 * 60 + 45 ? picked : c1240)
+        const c1640 = Math.min(picked, Math.max(c1240, rawC1640))
+        const s1640 = c1640 - c1240
+        const rawC1900 = cp.at1900 ?? (isTodayIst && nowMin > 16 * 60 + 45 ? picked : c1640)
+        const c1900 = Math.min(picked, Math.max(c1640, rawC1900))
+        const s1900 = c1900 - c1640
+
+        const missingActiveSlot =
+          (Number(iv.slot1100 || 0) > 0 && s1100 === 0) ||
+          (Number(iv.slot1240 || 0) > 0 && s1240 === 0) ||
+          (Number(iv.slot1640 || 0) > 0 && s1640 === 0) ||
+          (Number(iv.slot1900 || 0) > 0 && s1900 === 0)
+        const sumMismatch = (s1100 + s1240 + s1640 + s1900) !== picked
+
+        if (missingActiveSlot || sumMismatch) {
+          pickedIntervals = distributePickedByIntervals(picked, iv)
+        } else {
+          pickedIntervals = { slot1100: s1100, slot1240: s1240, slot1640: s1640, slot1900: s1900 }
+        }
       } else {
         pickedIntervals = distributePickedByIntervals(picked, iv)
       }
