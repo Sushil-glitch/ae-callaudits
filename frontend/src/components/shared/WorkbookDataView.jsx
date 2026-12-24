@@ -1,12 +1,13 @@
 import { useState, useEffect, useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { Database, RefreshCw, Users, Phone, CheckSquare, FileText, Layers, Search, Clock, ArrowRight, Download, FileSpreadsheet, Printer } from 'lucide-react'
+import { Database, RefreshCw, Users, Phone, CheckSquare, FileText, Layers, Search, Clock, ArrowRight, Download, FileSpreadsheet, Printer, Eye, ExternalLink } from 'lucide-react'
 import { useData } from '../../context/DataContext'
 import { useToast } from '../../context/ToastContext'
 import { apiFetch } from '../../services/api'
 import { downloadCsv, downloadXlsx } from '../../utils/workbookExport'
 import MetricCard from '../MetricCard'
 import FilterSelect from '../FilterSelect'
+import Drawer from '../Drawer'
 
 function formatSyncAgo(iso) {
   if (!iso) return null
@@ -85,6 +86,7 @@ export default function WorkbookDataView() {
   const [taskStatus, setTaskStatus] = useState('ALL')
   const [loading, setLoading] = useState(false)
   const [syncing, setSyncing] = useState(false)
+  const [detailUser, setDetailUser] = useState(null)
 
   useEffect(() => {
     let active = true
@@ -789,11 +791,12 @@ export default function WorkbookDataView() {
                     <th>Positive</th>
                     <th>Converted</th>
                     <th>Last Call</th>
+                    <th>View</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredSalepoint.length === 0 ? (
-                    <tr><td colSpan="13" className="tbl-empty">No Salepoint records match the current filter.</td></tr>
+                    <tr><td colSpan="14" className="tbl-empty">No Salepoint records match the current filter.</td></tr>
                   ) : filteredSalepoint.map((r, i) => {
                     const slotSrc = r.pickedIntervals || r.answeredIntervals || r.intervals || {}
                     return (
@@ -814,6 +817,11 @@ export default function WorkbookDataView() {
                       <td className="tabular">{r.positiveCount ?? 0}</td>
                       <td className="tabular" style={{ color: 'var(--success)', fontWeight: 700 }}>{r.convertedCount ?? 0}</td>
                       <td style={{ fontSize: 12, color: 'var(--text-muted)' }}>{formatTime(r.lastCallAt)}</td>
+                      <td>
+                        <button type="button" className="btn btn-outline btn-xs" onClick={() => setDetailUser(r.user)} style={{ whiteSpace: 'nowrap' }}>
+                          <Eye size={13} /> View Data
+                        </button>
+                      </td>
                     </tr>
                     )
                   })}
@@ -840,11 +848,12 @@ export default function WorkbookDataView() {
                     <th>Screenshots</th>
                     <th>Proof Links</th>
                     <th>Verdict</th>
+                    <th>View</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredReports.length === 0 ? (
-                    <tr><td colSpan="12" className="tbl-empty">No report or EOD records match the current filter.</td></tr>
+                    <tr><td colSpan="13" className="tbl-empty">No report or EOD records match the current filter.</td></tr>
                   ) : filteredReports.map((r, i) => {
                     const eod = r.eodIntelligence || eodByUserId.get(r.user?.id) || {}
                     const sys = eod.systemAudit || {}
@@ -892,6 +901,11 @@ export default function WorkbookDataView() {
                           ) : '—'}
                         </td>
                         <td style={{ fontSize: 12 }}>{eod.reconciliationVerdict || '—'}</td>
+                        <td>
+                          <button type="button" className="btn btn-outline btn-xs" onClick={() => setDetailUser(r.user)} style={{ whiteSpace: 'nowrap' }}>
+                            <Eye size={13} /> View Data
+                          </button>
+                        </td>
                       </tr>
                     )
                   })}
@@ -1020,6 +1034,166 @@ export default function WorkbookDataView() {
           )}
         </>
       )}
+
+      {(() => {
+        if (!detailUser) return null
+        const uid = detailUser.id
+        const uem = (detailUser.email || '').trim().toLowerCase()
+        const sp = spRows.find(r => (uid && r.user?.id === uid) || (uem && (r.user?.email || '').trim().toLowerCase() === uem))
+        const rep = repRows.find(r => (uid && r.user?.id === uid) || (uem && (r.user?.email || '').trim().toLowerCase() === uem))
+        const eod = rep?.eodIntelligence || findEodForUser(detailUser) || {}
+        const sys = eod.systemAudit || {}
+        const slotSrc = sp?.pickedIntervals || sp?.answeredIntervals || sp?.intervals || {}
+        const att = Number(sp?.totalAttempted ?? sys.callMetrics?.totalCallsAttempted ?? 0)
+        const ans = Number(sp?.pickedCount ?? Math.max(0, att - Number(sp?.notPicked || 0)))
+        const notPicked = Number(sp?.notPicked ?? Math.max(0, att - ans))
+        const recs = Array.isArray(eod.recordings) ? eod.recordings : []
+        const shots = Array.isArray(eod.screenshots) ? eod.screenshots : []
+        const other = Array.isArray(eod.otherFiles) ? eod.otherFiles : []
+        const links = (Array.isArray(eod.links) ? eod.links : []).map(l => typeof l === 'string' ? l : (l?.url || '')).filter(Boolean)
+
+        const rawDur = sp?.totalDurationSeconds ?? sp?.callDurationSeconds ?? sp?.durationSeconds ?? sp?.callDuration ?? sys.callMetrics?.totalDurationSeconds ?? null
+        const formatDur = (val) => {
+          if (val === null || val === undefined || val === '') return null
+          const n = Number(val)
+          if (!Number.isFinite(n)) return String(val)
+          if (n <= 0) return '0m 0s'
+          const h = Math.floor(n / 3600)
+          const m = Math.floor((n % 3600) / 60)
+          const s = Math.floor(n % 60)
+          return h > 0 ? `${h}h ${m}m ${s}s` : `${m}m ${s}s`
+        }
+        const durText = formatDur(rawDur)
+
+        return (
+          <Drawer
+            open={Boolean(detailUser)}
+            onClose={() => setDetailUser(null)}
+            title={detailUser.name || 'Employee Report'}
+            subtitle={`${detailUser.email || ''} · ${selectedDate} · ${(detailUser.teams || []).map(t => t.name).join(', ') || 'No Team'}`}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+                <div style={{ padding: 10, borderRadius: 8, background: 'var(--surface-subtle)', border: '1px solid var(--border-light)' }}>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600 }}>ATTEMPTED</div>
+                  <div className="tabular" style={{ fontSize: 18, fontWeight: 800 }}>{att}</div>
+                </div>
+                <div style={{ padding: 10, borderRadius: 8, background: 'var(--surface-subtle)', border: '1px solid var(--border-light)' }}>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600 }}>ANSWERED</div>
+                  <div className="tabular" style={{ fontSize: 18, fontWeight: 800, color: 'var(--primary)' }}>{ans}</div>
+                </div>
+                <div style={{ padding: 10, borderRadius: 8, background: 'var(--surface-subtle)', border: '1px solid var(--border-light)' }}>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600 }}>NOT PICKED</div>
+                  <div className="tabular" style={{ fontSize: 18, fontWeight: 800 }}>{notPicked}</div>
+                </div>
+                <div style={{ padding: 10, borderRadius: 8, background: 'var(--surface-subtle)', border: '1px solid var(--border-light)' }}>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600 }}>ANSWER %</div>
+                  <div className="tabular" style={{ fontSize: 18, fontWeight: 800 }}>{sp?.answerRate ?? (att > 0 ? Math.round((ans / att) * 100) : 0)}%</div>
+                </div>
+                <div style={{ padding: 10, borderRadius: 8, background: 'var(--surface-subtle)', border: '1px solid var(--border-light)' }}>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600 }}>POSITIVE (POS)</div>
+                  <div className="tabular" style={{ fontSize: 18, fontWeight: 800 }}>{sp?.positiveCount ?? 0}</div>
+                </div>
+                <div style={{ padding: 10, borderRadius: 8, background: 'var(--surface-subtle)', border: '1px solid var(--border-light)' }}>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600 }}>CONVERTED (COS)</div>
+                  <div className="tabular" style={{ fontSize: 18, fontWeight: 800, color: 'var(--success)' }}>{sp?.convertedCount ?? 0}</div>
+                </div>
+              </div>
+
+              <div className="card" style={{ padding: 12 }}>
+                <div style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 8 }}>Call Time Duration &amp; Slots</div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: 12.5, marginBottom: 10 }}>
+                  <div><span style={{ color: 'var(--text-muted)' }}>Call Time Duration:</span> <strong>{durText || (recs.length > 0 ? `${recs.length} recording(s) attached` : 'Not provided by WorkBook')}</strong></div>
+                  <div><span style={{ color: 'var(--text-muted)' }}>Hours Worked (EOD):</span> <strong>{rep?.hoursWorked ?? '—'}</strong></div>
+                  <div><span style={{ color: 'var(--text-muted)' }}>Last Call (IST):</span> <strong>{formatTime(sp?.lastCallAt)}</strong></div>
+                  <div><span style={{ color: 'var(--text-muted)' }}>EOD Status:</span> <strong>{rep?.status || eod.eodStatus || 'NOT_SUBMITTED'}</strong></div>
+                  <div><span style={{ color: 'var(--text-muted)' }}>Cells Updated:</span> <strong>{sys.totalCellsUpdated ?? eod.cellsEdited ?? 0}</strong></div>
+                  <div><span style={{ color: 'var(--text-muted)' }}>Sheets Worked:</span> <strong>{sys.sheetsCount ?? eod.sheetsWorked ?? 0}</strong></div>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, fontSize: 12, textAlign: 'center' }}>
+                  <div style={{ padding: 6, borderRadius: 6, background: 'var(--surface-subtle)' }}>11:00<br /><strong>{slotSrc.slot1100 ?? 0}</strong></div>
+                  <div style={{ padding: 6, borderRadius: 6, background: 'var(--surface-subtle)' }}>12:40<br /><strong>{slotSrc.slot1240 ?? 0}</strong></div>
+                  <div style={{ padding: 6, borderRadius: 6, background: 'var(--surface-subtle)' }}>16:40<br /><strong>{slotSrc.slot1640 ?? 0}</strong></div>
+                  <div style={{ padding: 6, borderRadius: 6, background: 'var(--surface-subtle)' }}>19:00<br /><strong>{slotSrc.slot1900 ?? 0}</strong></div>
+                </div>
+              </div>
+
+              <div className="card" style={{ padding: 12 }}>
+                <div style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 6 }}>Voice Recordings ({recs.length})</div>
+                {recs.length === 0 ? (
+                  <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>No voice recordings uploaded.</div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    {recs.map((f, idx) => (
+                      <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5, gap: 8 }}>
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.name}</span>
+                        {f.downloadUrl && (
+                          <a href={f.downloadUrl} target="_blank" rel="noreferrer" className="btn btn-outline btn-xs" style={{ flexShrink: 0 }}>
+                            <ExternalLink size={12} /> Open
+                          </a>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="card" style={{ padding: 12 }}>
+                <div style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 6 }}>Screenshots ({shots.length})</div>
+                {shots.length === 0 ? (
+                  <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>No screenshots uploaded.</div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    {shots.map((f, idx) => (
+                      <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5, gap: 8 }}>
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.name}</span>
+                        {f.downloadUrl && (
+                          <a href={f.downloadUrl} target="_blank" rel="noreferrer" className="btn btn-outline btn-xs" style={{ flexShrink: 0 }}>
+                            <ExternalLink size={12} /> View
+                          </a>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="card" style={{ padding: 12 }}>
+                <div style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 6 }}>Work / Proof Links ({links.length})</div>
+                {links.length === 0 ? (
+                  <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>No external work links submitted.</div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    {links.map((u, idx) => (
+                      <a key={idx} href={u} target="_blank" rel="noreferrer" style={{ fontSize: 12.5, color: 'var(--primary)', textDecoration: 'underline', wordBreak: 'break-all' }}>
+                        {u}
+                      </a>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {other.length > 0 && (
+                <div className="card" style={{ padding: 12 }}>
+                  <div style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 6 }}>Other Uploaded Files ({other.length})</div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    {other.map((f, idx) => (
+                      <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5, gap: 8 }}>
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.name}</span>
+                        {f.downloadUrl && (
+                          <a href={f.downloadUrl} target="_blank" rel="noreferrer" className="btn btn-outline btn-xs" style={{ flexShrink: 0 }}>
+                            <ExternalLink size={12} /> Open
+                          </a>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </Drawer>
+        )
+      })()}
     </div>
   )
 }
