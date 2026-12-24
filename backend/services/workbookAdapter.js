@@ -278,6 +278,11 @@ async function syncWorkbookDirectoryToOrg(wbUsers = [], wbTeams = []) {
 
   const existingTeams = await prisma.team.findMany({ where: { deletedAt: null } })
   const teamByName = new Map(existingTeams.map(t => [t.name.toLowerCase(), t]))
+  const fallbackManager = await prisma.user.findFirst({
+    where: { isActive: true, deletedAt: null, role: { name: 'MANAGER' } },
+    select: { id: true },
+    orderBy: { createdAt: 'asc' },
+  })
 
   let teamsCreated = 0
   const pendingMemberships = []
@@ -307,23 +312,24 @@ async function syncWorkbookDirectoryToOrg(wbUsers = [], wbTeams = []) {
     const leaderUser = leaderMember ? userByEmail.get(leaderMember.user.email.trim().toLowerCase()) : null
 
     const teamKey = wt.name.trim().toLowerCase()
+    const resolvedManagerId = leaderUser?.id || fallbackManager?.id || null
     let team = teamByName.get(teamKey)
     if (!team) {
       team = await prisma.team.create({
         data: {
           name: wt.name.trim(),
           departmentId,
-          managerId: leaderUser?.id || null,
+          managerId: resolvedManagerId,
         },
       })
       teamByName.set(teamKey, team)
       teamsCreated++
-    } else if ((!team.departmentId && departmentId) || (!team.managerId && leaderUser?.id)) {
+    } else if ((!team.departmentId && departmentId) || (!team.managerId && resolvedManagerId)) {
       team = await prisma.team.update({
         where: { id: team.id },
         data: {
           ...(!team.departmentId && departmentId ? { departmentId } : {}),
-          ...(!team.managerId && leaderUser?.id ? { managerId: leaderUser.id } : {}),
+          ...(!team.managerId && resolvedManagerId ? { managerId: resolvedManagerId } : {}),
         },
       })
     }
