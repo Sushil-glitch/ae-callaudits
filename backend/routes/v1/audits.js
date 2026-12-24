@@ -299,7 +299,7 @@ approvalsRouter.post('/:id/review', requireAuth, requireRole('MANAGER', 'SUPER_A
         data: { status: nextStatus },
       })
 
-      const notif = await tx.notification.create({
+      await tx.notification.create({
         data: {
           userId: approval.requesterId,
           title: `Request ${nextStatus}`,
@@ -316,13 +316,11 @@ approvalsRouter.post('/:id/review', requireAuth, requireRole('MANAGER', 'SUPER_A
         reviewerId: req.user.id,
       })
       await recordActivity(tx, req.user, `${nextStatus} ${approval.type} request ${approval.id}`)
-      return { rev, notif }
+      return rev
     })
 
-    const io = req.app.get('io')
-    io?.to(`user:${approval.requesterId}`).emit('approval:reviewed', updated.rev)
-    if (updated.notif) io?.to(`user:${approval.requesterId}`).emit('notification:new', updated.notif)
-    res.json({ approval: updated.rev })
+    req.app.get('io')?.to(`user:${approval.requesterId}`).emit('approval:reviewed', updated)
+    res.json({ approval: updated })
   } catch (err) {
     res.status(500).json({ error: err.message })
   }
