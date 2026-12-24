@@ -113,12 +113,12 @@ tasksRouter.post('/', requireAuth, requireRole('MANAGER', 'SUPER_ADMIN'), valida
   if (!(await assertManagerCanAccessUser(req.user, req.body.assigneeId))) {
     return res.status(403).json({ error: 'Forbidden: cannot assign tasks outside your team' })
   }
-  const task = await prisma.$transaction(async (tx) => {
+  const { task, taskNotif } = await prisma.$transaction(async (tx) => {
     const t = await tx.task.create({
       data: { ...req.body, assignerId: req.user.id },
     })
     const assignee = await tx.user.findUnique({ where: { id: t.assigneeId }, select: { email: true, name: true } })
-    await tx.notification.create({
+    const notif = await tx.notification.create({
       data: { userId: t.assigneeId, title: 'New Task Assigned', message: `${req.user.name} assigned: ${t.title}`, type: 'info' },
     })
     await enqueueSyncEvent(tx, 'Task', t.id, 'TASK_ASSIGNED', {
@@ -128,9 +128,11 @@ tasksRouter.post('/', requireAuth, requireRole('MANAGER', 'SUPER_ADMIN'), valida
       assignerEmail: req.user.email,
     })
     await recordActivity(tx, req.user, `Assigned task "${t.title}"`)
-    return t
+    return { task: t, taskNotif: notif }
   })
-  req.app.get('io')?.to(`user:${task.assigneeId}`).emit('task:assigned', task)
+  const io = req.app.get('io')
+  io?.to(`user:${task.assigneeId}`).emit('task:assigned', task)
+  if (taskNotif) io?.to(`user:${task.assigneeId}`).emit('notification:new', taskNotif)
   prisma.user.findUnique({ where: { id: task.assigneeId }, select: { email: true, name: true } }).then(emp => {
     if (emp?.email) {
       sendMail({
@@ -150,6 +152,9 @@ tasksRouter.patch('/:id/status', requireAuth, validate(z.object({
   const task = await prisma.task.findUnique({ where: { id: req.params.id } })
   if (!task || task.deletedAt) return res.status(404).json({ error: 'Task not found' })
   if (req.user.role === 'EMPLOYEE' && task.assigneeId !== req.user.id) return res.status(403).json({ error: 'Forbidden' })
+  if (req.user.role === 'MANAGER' && !(await assertManagerCanAccessUser(req.user, task.assigneeId))) {
+    return res.status(403).json({ error: 'Forbidden: employee not in your team' })
+  }
 
   const updated = await prisma.$transaction(async (tx) => {
     const t = await tx.task.update({ where: { id: task.id }, data: { status: req.body.status } })
