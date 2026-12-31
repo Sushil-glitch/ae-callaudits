@@ -76,31 +76,51 @@ export async function apiFetch(path, options = {}) {
     if (rt) headers['x-refresh-token'] = rt
   }
 
-  const controller = !options.signal ? new AbortController() : null
-  const timer = controller ? setTimeout(() => controller.abort(), options.timeoutMs || 30000) : null
+  const attemptFetch = async () => {
+    const controller = !options.signal ? new AbortController() : null
+    const timer = controller ? setTimeout(() => controller.abort(), options.timeoutMs || 30000) : null
+    try {
+      let r = await fetch(url, {
+        ...options,
+        headers,
+        credentials: 'include',
+        signal: options.signal || controller?.signal,
+      })
+      if (r.status === 401 && !options._retried && !path.startsWith('/auth/login') && !path.startsWith('/auth/refresh')) {
+        const newToken = await refreshAccessToken()
+        if (newToken) {
+          headers.Authorization = `Bearer ${newToken}`
+          r = await fetch(url, { ...options, headers, credentials: 'include', signal: options.signal || controller?.signal })
+        }
+      }
+      return r
+    } finally {
+      if (timer) clearTimeout(timer)
+    }
+  }
+
   let res
   try {
-    res = await fetch(url, {
-      ...options,
-      headers,
-      credentials: 'include',
-      signal: options.signal || controller?.signal,
-    })
-
-    if (res.status === 401 && !options._retried && !path.startsWith('/auth/login') && !path.startsWith('/auth/refresh')) {
-      const newToken = await refreshAccessToken()
-      if (newToken) {
-        headers.Authorization = `Bearer ${newToken}`
-        res = await fetch(url, { ...options, headers, credentials: 'include', signal: options.signal || controller?.signal })
-      }
+    res = await attemptFetch()
+    if ((res.status === 502 || res.status === 503) && !options._noRetry) {
+      await new Promise(r => setTimeout(r, 2500))
+      res = await attemptFetch()
     }
   } catch (err) {
     if (err.name === 'AbortError') {
       throw new Error('Request timed out. Please try again.')
     }
-    throw err
-  } finally {
-    if (timer) clearTimeout(timer)
+    if (!options._noRetry && !options.signal?.aborted) {
+      try {
+        await new Promise(r => setTimeout(r, 2500))
+        res = await attemptFetch()
+      } catch (retryErr) {
+        if (retryErr.name === 'AbortError') throw new Error('Request timed out. Please try again.')
+        throw new Error('Server is waking up or temporarily unreachable. Please retry in a few seconds.')
+      }
+    } else {
+      throw new Error('Server is waking up or temporarily unreachable. Please retry in a few seconds.')
+    }
   }
 
   const contentType = res.headers.get('content-type') || ''
